@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local wrangler dev (never commit .dev.vars!)
+BETTER_AUTH_SECRET=replace-with-32-byte-random-secret
+BETTER_AUTH_URL=http://localhost:8787
+MCP_RESOURCE=http://localhost:8787/mcp

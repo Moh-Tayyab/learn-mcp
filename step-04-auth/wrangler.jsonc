@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-04",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-27",
+  "workers_dev": true,
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-04.moh-tayyab.workers.dev",
+    "MCP_RESOURCE": "https://learn-mcp-step-04.moh-tayyab.workers.dev/mcp"
+  },
+  "d1_databases": [
+    {
+      // Auth database only (users, sessions, organizations, members, OAuth clients/tokens/consents).
+      // Business data moves to Neon Postgres in step 5.
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-04-auth",
+      "database_id": "4c20dbe1-5036-4be5-b3e8-80049a2d9fd7",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      // Per-user & per-company scoped notes store: keys always start with org:<orgId>:user:<userId>:note:<noteId>.
+      "binding": "NOTES",
+      "id": "f277e9bfffed4a4f918c8fb0b3f209f1"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  }
+}
