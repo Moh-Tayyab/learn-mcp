@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-05",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-27",
+  "workers_dev": true,
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-05.moh-tayyab.workers.dev",
+    "MCP_RESOURCE": "https://learn-mcp-step-05.moh-tayyab.workers.dev/mcp"
+  },
+  "d1_databases": [
+    {
+      // Auth database only (users, sessions, organizations, members, OAuth clients/tokens/consents).
+      // Business data lives in Neon Postgres (`DATABASE_URL` secret).
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-05-auth",
+      "database_id": "83a26219-8b67-4c74-937b-b68970a6eaa0",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  }
+}
