@@ -73,7 +73,7 @@ npm run deploy
 
 ## Project Defence (Milestone 1 — Required for `step-04-done`)
 
-- **Video link (<= 5 min):** _(TODO: paste unlisted YouTube / Loom / Google Drive link before tagging `step-04-done`)_
+- **Video link (<= 5 min):** https://drive.google.com/file/d/1DR0Y986g53PBtO605SVDOGKuPsyQaHb1/view?usp=sharing
 - **4 points to cover on camera:**
   1. **It works:** show OAuth sign-in and a connected Claude/ChatGPT call running `create_note` / `list_company_members`.
   2. **One tool end to end:** trace `create_note` or `list_company_members` from `createMcpHandler` -> `requireMcpAuth` (JWT + JWKS + `aud`) -> `resolveTenantFromClaims` (D1 `member` check) -> `org:<orgId>:user:<userId>:note:<noteId>` KV write.
