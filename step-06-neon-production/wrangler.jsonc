@@ -1,0 +1,36 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-06",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-27",
+  "workers_dev": true,
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-06.moh-tayyab.workers.dev",
+    "MCP_RESOURCE": "https://learn-mcp-step-06.moh-tayyab.workers.dev/mcp"
+  },
+  "d1_databases": [
+    {
+      // Auth database only (Better Auth users, sessions, organizations, members, OAuth tokens).
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-06-auth",
+      "database_id": "2ddbf2bc-d754-4e5e-af0b-9cbd7260866d",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "hyperdrive": [
+    {
+      // Edge connection pool to Neon step-06 branch as least-privilege role `stockroom_app`
+      // created with --caching-disabled so cached results never cross tenant boundaries.
+      // For local dev, CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE lives in .dev.vars.
+      "binding": "HYPERDRIVE",
+      "id": "238b471676b148ce8cb4b99febe737fd"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  }
+}

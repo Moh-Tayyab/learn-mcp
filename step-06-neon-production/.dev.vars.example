@@ -1,0 +1,10 @@
+# Copy to .dev.vars for local wrangler dev, migrations, and RLS matrix checks (never commit .dev.vars!)
+BETTER_AUTH_SECRET=replace-with-32-byte-random-secret
+BETTER_AUTH_URL=http://localhost:8787
+MCP_RESOURCE=http://localhost:8787/mcp
+# Dev branch owner connection string (used for local schema migrations & matrix setup)
+DATABASE_URL=postgresql://neondb_owner:PASSWORD@DEV_HOST/neondb?sslmode=require
+# Production branch (step-06) owner connection string (used for npm run db:migrate:prod)
+PROD_DATABASE_URL=postgresql://neondb_owner:PASSWORD@PROD_HOST/neondb?sslmode=require
+# Least-privilege connector role on dev branch (used locally by Hyperdrive via env var, no credentials in wrangler.jsonc)
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://stockroom_app:PASSWORD@DEV_HOST/neondb?sslmode=require
