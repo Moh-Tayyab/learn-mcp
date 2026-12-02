@@ -1,0 +1,13 @@
+# Copy to .dev.vars for local wrangler dev, migrations, and cross-tenant checks (never commit .dev.vars!)
+BETTER_AUTH_SECRET=replace-with-32-byte-random-secret
+BETTER_AUTH_URL=http://localhost:8787
+MCP_RESOURCE=http://localhost:8787/mcp
+# Owner connection strings on the step-07 Neon branch (used by db:migrate:all)
+DATABASE_URL=postgresql://neondb_owner:PASSWORD@STEP07_HOST/neondb?sslmode=require
+ENTERPRISE_DATABASE_URL=postgresql://neondb_owner:PASSWORD@STEP07_HOST/stockroom_enterprise?sslmode=require
+# Least-privilege connector role (`stockroom_app`, rolbypassrls = false) on the step-07 Neon branch
+APP_DATABASE_URL=postgresql://stockroom_app:PASSWORD@STEP07_HOST/neondb?sslmode=require
+ENTERPRISE_APP_DATABASE_URL=postgresql://stockroom_app:PASSWORD@STEP07_HOST/stockroom_enterprise?sslmode=require
+# Used by wrangler dev / local Hyperdrive bindings (credentials stay out of wrangler.jsonc)
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://stockroom_app:PASSWORD@STEP07_HOST/neondb?sslmode=require
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgresql://stockroom_app:PASSWORD@STEP07_HOST/stockroom_enterprise?sslmode=require

@@ -1,0 +1,46 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-07",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-30",
+  "workers_dev": true,
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-07.moh-tayyab.workers.dev",
+    "MCP_RESOURCE": "https://learn-mcp-step-07.moh-tayyab.workers.dev/mcp"
+  },
+  "d1_databases": [
+    {
+      // Auth database only (Better Auth users, sessions, organizations, members, OAuth tokens, and tenant tier registry).
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-07-auth",
+      "database_id": "92555bdd-9a20-4c2f-aae5-ad509439bef6",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      // Per-tenant settings cache keyed exclusively with tenantKey(ctx, "settings").
+      "binding": "TENANT_KV",
+      "id": "7474c15e4ac0464e84add01a2577b10c"
+    }
+  ],
+  "hyperdrive": [
+    {
+      // Shared-tier tenants: Postgres neondb on step-07 branch, Forced RLS as stockroom_app (--caching-disabled).
+      "binding": "HYPERDRIVE",
+      "id": "b80b78bcb3d74ff58a5cde0646b8c002"
+    },
+    {
+      // Enterprise-tier tenants: dedicated Postgres database stockroom_enterprise on step-07 branch (--caching-disabled).
+      "binding": "HYPERDRIVE_ENTERPRISE",
+      "id": "cc0912d946d748eebc0c6b6461c37a34"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  }
+}

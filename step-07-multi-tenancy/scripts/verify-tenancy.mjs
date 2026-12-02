@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+
+const { Client } = pg;
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, "..");
+
+function loadDevVars() {
+  const varsPath = path.join(rootDir, ".dev.vars");
+  if (!fs.existsSync(varsPath)) return;
+  const content = fs.readFileSync(varsPath, "utf8");
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    const value = line.slice(eq + 1).trim();
+    if (!(key in process.env)) {
+      process.env[key] = value;
+    }
+  }
+}
+
+loadDevVars();
+
+async function verifyDatabase(label, connectionString, checks) {
+  const client = new Client({ connectionString });
+  await client.connect();
+  try {
+    const roleRes = await client.query(
+      `SELECT current_user AS usr, rolbypassrls, rolsuper FROM pg_roles WHERE rolname = current_user`,
+    );
+    const role = roleRes.rows[0];
+    assert.equal(role.usr, "stockroom_app", `${label}: expected stockroom_app role`);
+    assert.equal(role.rolbypassrls, false, `${label}: stockroom_app must NOT have BYPASSRLS`);
+    assert.equal(role.rolsuper, false, `${label}: stockroom_app must NOT be superuser`);
+
+    const rlsRes = await client.query(
+      `SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
+       FROM pg_class c
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public'
+         AND c.relname IN ('categories','customers','products','orders','order_items','company_settings','tenants')
+       ORDER BY c.relname`,
+    );
+    assert.equal(rlsRes.rows.length, 7, `${label}: all 7 public tables must exist`);
+    for (const row of rlsRes.rows) {
+      assert.equal(row.relrowsecurity, true, `${label}: ${row.relname} RLS disabled`);
+      assert.equal(row.relforcerowsecurity, true, `${label}: ${row.relname} FORCE RLS disabled`);
+    }
+
+    // Fail closed with empty tenant context even when query omits WHERE org_id
+    await client.query("BEGIN");
+    await client.query(`SELECT set_config('app.tenant_id', '', true)`);
+    const unsetOrders = await client.query(`SELECT order_id FROM public.orders`);
+    const unsetSettings = await client.query(`SELECT org_id FROM public.company_settings`);
+    await client.query("COMMIT");
+    assert.equal(unsetOrders.rows.length, 0, `${label}: empty tenant context leaked orders`);
+    assert.equal(unsetSettings.rows.length, 0, `${label}: empty tenant context leaked settings`);
+
+    await checks(client);
+    console.log(`PASS: ${label}`);
+  } finally {
+    await client.end();
+  }
+}
+
+async function main() {
+  const sharedAppUrl = process.env.APP_DATABASE_URL;
+  const entAppUrl = process.env.ENTERPRISE_APP_DATABASE_URL;
+  if (!sharedAppUrl || !entAppUrl) {
+    throw new Error("APP_DATABASE_URL and ENTERPRISE_APP_DATABASE_URL are required.");
+  }
+
+  await verifyDatabase("Shared DB (neondb)", sharedAppUrl, async (client) => {
+    // Missing WHERE clause returns ONLY active tenant rows
+    await client.query("BEGIN");
+    await client.query(`SELECT set_config('app.tenant_id', 'org-shared-bazaar', true)`);
+    const rows = await client.query(`SELECT org_id, order_id FROM public.orders`);
+    await client.query("COMMIT");
+    assert.ok(rows.rows.length >= 1, "Shared tenant org-shared-bazaar should see its own orders");
+    for (const r of rows.rows) {
+      assert.equal(r.org_id, "org-shared-bazaar", "Missing WHERE leaked another tenant row!");
+    }
+
+    // Cross-tenant INSERT blocked by WITH CHECK (SQLSTATE 42501)
+    await client.query("BEGIN");
+    await client.query(`SELECT set_config('app.tenant_id', 'org-shared-bazaar', true)`);
+    await assert.rejects(
+      client.query(
+        `INSERT INTO public.company_settings (org_id) VALUES ('demo-stockroom')`,
+      ),
+      (err) => err && err.code === "42501",
+    );
+    await client.query("ROLLBACK");
+  });
+
+  await verifyDatabase("Enterprise DB (stockroom_enterprise)", entAppUrl, async (client) => {
+    await client.query("BEGIN");
+    await client.query(`SELECT set_config('app.tenant_id', 'org-ent-crescent', true)`);
+    const orders = await client.query(`SELECT org_id, order_id FROM public.orders`);
+    const settings = await client.query(`SELECT currency FROM public.company_settings`);
+    await client.query("COMMIT");
+    assert.ok(orders.rows.length >= 1, "Enterprise tenant should see its dedicated orders");
+    assert.equal(orders.rows[0].org_id, "org-ent-crescent");
+    assert.equal(settings.rows[0]?.currency, "USD");
+  });
+}
+
+main().catch((err) => {
+  console.error("Tenancy verification failed:", err);
+  process.exit(1);
+});

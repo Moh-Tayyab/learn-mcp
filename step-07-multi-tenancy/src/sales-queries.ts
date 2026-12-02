@@ -1,0 +1,548 @@
+import type { SqlExecutor } from "./db.js";
+import type { TenantContext } from "./tenant.js";
+
+export type OrderStatus = "pending" | "confirmed" | "shipped" | "delivered" | "cancelled";
+
+export interface OrderSummaryRow {
+  orderId: string;
+  orderDate: string;
+  status: OrderStatus;
+  customerId: string;
+  customerName: string;
+  customerCity: string;
+  lineCount: number;
+  totalUnits: number;
+  orderTotal: number;
+}
+
+export interface OrderLineDetail {
+  lineNo: number;
+  productId: string;
+  sku: string;
+  productName: string;
+  categoryName: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export interface OrderDetail {
+  orderId: string;
+  orderDate: string;
+  status: OrderStatus;
+  customerId: string;
+  customerName: string;
+  customerEmail: string;
+  customerCity: string;
+  totalUnits: number;
+  orderTotal: number;
+  items: OrderLineDetail[];
+}
+
+export interface CompanySettings {
+  orgId: string;
+  currency: string;
+  timezone: string;
+  defaultPageSize: number;
+  lowStockThreshold: number;
+  updatedAt: string;
+}
+
+export class SalesQueryError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "SalesQueryError";
+    this.code = code;
+  }
+}
+
+interface EncodedCursor {
+  orderDate: string;
+  orderId: string;
+}
+
+function encodeCursor(cursor: EncodedCursor): string {
+  return btoa(JSON.stringify(cursor));
+}
+
+function decodeCursor(raw: string): EncodedCursor {
+  try {
+    const parsed = JSON.parse(atob(raw)) as Partial<EncodedCursor>;
+    if (
+      typeof parsed.orderDate === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(parsed.orderDate) &&
+      typeof parsed.orderId === "string" &&
+      parsed.orderId.length > 0
+    ) {
+      return { orderDate: parsed.orderDate, orderId: parsed.orderId };
+    }
+  } catch {
+    // Fall through to clean validation error.
+  }
+  throw new SalesQueryError("invalid_cursor", "Invalid pagination cursor.");
+}
+
+function toNumber(value: unknown): number {
+  const num = Number(value);
+  return Number.isFinite(num) ? Math.round(num * 100) / 100 : 0;
+}
+
+function toInt(value: unknown): number {
+  const num = Number(value);
+  return Number.isFinite(num) ? Math.trunc(num) : 0;
+}
+
+export async function listOrders(
+  tx: SqlExecutor,
+  tenant: TenantContext,
+  opts: { status?: OrderStatus; limit: number; cursor?: string },
+): Promise<{ orders: OrderSummaryRow[]; nextCursor: string | null; hasMore: boolean }> {
+  const values: unknown[] = [tenant.orgId];
+  const conditions: string[] = ["o.org_id = $1"];
+
+  if (opts.status) {
+    values.push(opts.status);
+    conditions.push(`o.status = $${values.length}`);
+  }
+
+  if (opts.cursor) {
+    const decoded = decodeCursor(opts.cursor);
+    values.push(decoded.orderDate, decoded.orderId);
+    const dateParam = `$${values.length - 1}`;
+    const idParam = `$${values.length}`;
+    conditions.push(`(o.order_date < ${dateParam}::date OR (o.order_date = ${dateParam}::date AND o.order_id < ${idParam}))`);
+  }
+
+  values.push(opts.limit + 1);
+  const limitParam = `$${values.length}`;
+
+  const sql = `
+    SELECT
+      o.order_id,
+      to_char(o.order_date, 'YYYY-MM-DD') AS order_date,
+      o.status,
+      c.customer_id,
+      c.name AS customer_name,
+      c.city AS customer_city,
+      COUNT(oi.line_no) AS line_count,
+      COALESCE(SUM(oi.quantity), 0) AS total_units,
+      COALESCE(SUM(oi.quantity * oi.unit_price), 0) AS order_total
+    FROM public.orders o
+    JOIN public.customers c
+      ON c.org_id = o.org_id AND c.customer_id = o.customer_id
+    LEFT JOIN public.order_items oi
+      ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+    WHERE ${conditions.join(" AND ")}
+    GROUP BY o.order_id, o.order_date, o.status, c.customer_id, c.name, c.city
+    ORDER BY o.order_date DESC, o.order_id DESC
+    LIMIT ${limitParam}
+  `;
+
+  const res = await tx.query<{
+    order_id: string;
+    order_date: string;
+    status: OrderStatus;
+    customer_id: string;
+    customer_name: string;
+    customer_city: string;
+    line_count: unknown;
+    total_units: unknown;
+    order_total: unknown;
+  }>(sql, values);
+
+  const hasMore = res.rows.length > opts.limit;
+  const pageRows = hasMore ? res.rows.slice(0, opts.limit) : res.rows;
+  const orders: OrderSummaryRow[] = pageRows.map((row) => ({
+    orderId: row.order_id,
+    orderDate: row.order_date,
+    status: row.status,
+    customerId: row.customer_id,
+    customerName: row.customer_name,
+    customerCity: row.customer_city,
+    lineCount: toInt(row.line_count),
+    totalUnits: toInt(row.total_units),
+    orderTotal: toNumber(row.order_total),
+  }));
+
+  const last = orders.at(-1);
+  const nextCursor = hasMore && last
+    ? encodeCursor({ orderDate: last.orderDate, orderId: last.orderId })
+    : null;
+
+  return { orders, nextCursor, hasMore };
+}
+
+/**
+ * Fetch a single order with its line items. Returns null both when nonexistent
+ * and when owned by another company so error messages never confirm foreign IDs.
+ */
+export async function getOrderById(
+  tx: SqlExecutor,
+  tenant: TenantContext,
+  orderId: string,
+): Promise<OrderDetail | null> {
+  const headerRes = await tx.query<{
+    order_id: string;
+    order_date: string;
+    status: OrderStatus;
+    customer_id: string;
+    customer_name: string;
+    customer_email: string;
+    customer_city: string;
+  }>(
+    `SELECT
+       o.order_id,
+       to_char(o.order_date, 'YYYY-MM-DD') AS order_date,
+       o.status,
+       c.customer_id,
+       c.name AS customer_name,
+       c.email AS customer_email,
+       c.city AS customer_city
+     FROM public.orders o
+     JOIN public.customers c
+       ON c.org_id = o.org_id AND c.customer_id = o.customer_id
+     WHERE o.org_id = $1 AND o.order_id = $2
+     LIMIT 1`,
+    [tenant.orgId, orderId],
+  );
+
+  const header = headerRes.rows[0];
+  if (!header) {
+    return null;
+  }
+
+  const linesRes = await tx.query<{
+    line_no: unknown;
+    product_id: string;
+    sku: string;
+    product_name: string;
+    category_name: string;
+    quantity: unknown;
+    unit_price: unknown;
+  }>(
+    `SELECT
+       oi.line_no,
+       p.product_id,
+       p.sku,
+       p.name AS product_name,
+       cat.name AS category_name,
+       oi.quantity,
+       oi.unit_price
+     FROM public.order_items oi
+     JOIN public.products p
+       ON p.org_id = oi.org_id AND p.product_id = oi.product_id
+     JOIN public.categories cat
+       ON cat.org_id = p.org_id AND cat.category_id = p.category_id
+     WHERE oi.org_id = $1 AND oi.order_id = $2
+     ORDER BY oi.line_no ASC`,
+    [tenant.orgId, orderId],
+  );
+
+  const items: OrderLineDetail[] = linesRes.rows.map((line) => {
+    const quantity = toInt(line.quantity);
+    const unitPrice = toNumber(line.unit_price);
+    return {
+      lineNo: toInt(line.line_no),
+      productId: line.product_id,
+      sku: line.sku,
+      productName: line.product_name,
+      categoryName: line.category_name,
+      quantity,
+      unitPrice,
+      lineTotal: toNumber(quantity * unitPrice),
+    };
+  });
+
+  const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
+  const orderTotal = toNumber(items.reduce((sum, item) => sum + item.lineTotal, 0));
+
+  return {
+    orderId: header.order_id,
+    orderDate: header.order_date,
+    status: header.status,
+    customerId: header.customer_id,
+    customerName: header.customer_name,
+    customerEmail: header.customer_email,
+    customerCity: header.customer_city,
+    totalUnits,
+    orderTotal,
+    items,
+  };
+}
+
+export async function getSalesSummary(
+  tx: SqlExecutor,
+  tenant: TenantContext,
+  opts: { groupBy: "category" | "product" | "month"; fromDate?: string; toDate?: string },
+): Promise<{
+  groupBy: "category" | "product" | "month";
+  totals: { orderCount: number; totalUnits: number; totalRevenue: number };
+  groups: Array<{
+    key: string;
+    label: string;
+    orderCount: number;
+    totalUnits: number;
+    totalRevenue: number;
+  }>;
+}> {
+  const values: unknown[] = [tenant.orgId];
+  const conditions: string[] = ["o.org_id = $1", "o.status <> 'cancelled'"];
+
+  if (opts.fromDate) {
+    values.push(opts.fromDate);
+    conditions.push(`o.order_date >= $${values.length}::date`);
+  }
+  if (opts.toDate) {
+    values.push(opts.toDate);
+    conditions.push(`o.order_date <= $${values.length}::date`);
+  }
+
+  let selectKey = "cat.category_id";
+  let selectLabel = "cat.name";
+  if (opts.groupBy === "product") {
+    selectKey = "p.sku";
+    selectLabel = "p.name";
+  } else if (opts.groupBy === "month") {
+    selectKey = "to_char(date_trunc('month', o.order_date), 'YYYY-MM')";
+    selectLabel = selectKey;
+  }
+
+  const sql = `
+    SELECT
+      ${selectKey} AS group_key,
+      ${selectLabel} AS group_label,
+      COUNT(DISTINCT o.order_id) AS order_count,
+      COALESCE(SUM(oi.quantity), 0) AS total_units,
+      COALESCE(SUM(oi.quantity * oi.unit_price), 0) AS total_revenue
+    FROM public.orders o
+    JOIN public.order_items oi
+      ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+    JOIN public.products p
+      ON p.org_id = oi.org_id AND p.product_id = oi.product_id
+    JOIN public.categories cat
+      ON cat.org_id = p.org_id AND cat.category_id = p.category_id
+    WHERE ${conditions.join(" AND ")}
+    GROUP BY ${selectKey}, ${selectLabel}
+    ORDER BY total_revenue DESC, group_key ASC
+  `;
+
+  const groupRes = await tx.query<{
+    group_key: string;
+    group_label: string;
+    order_count: unknown;
+    total_units: unknown;
+    total_revenue: unknown;
+  }>(sql, values);
+
+  const totalsRes = await tx.query<{
+    order_count: unknown;
+    total_units: unknown;
+    total_revenue: unknown;
+  }>(
+    `SELECT
+       COUNT(DISTINCT o.order_id) AS order_count,
+       COALESCE(SUM(oi.quantity), 0) AS total_units,
+       COALESCE(SUM(oi.quantity * oi.unit_price), 0) AS total_revenue
+     FROM public.orders o
+     JOIN public.order_items oi
+       ON oi.org_id = o.org_id AND oi.order_id = o.order_id
+     WHERE ${conditions.join(" AND ")}`,
+    values,
+  );
+
+  const totalsRow = totalsRes.rows[0] ?? { order_count: 0, total_units: 0, total_revenue: 0 };
+
+  return {
+    groupBy: opts.groupBy,
+    totals: {
+      orderCount: toInt(totalsRow.order_count),
+      totalUnits: toInt(totalsRow.total_units),
+      totalRevenue: toNumber(totalsRow.total_revenue),
+    },
+    groups: groupRes.rows.map((r) => ({
+      key: r.group_key,
+      label: r.group_label,
+      orderCount: toInt(r.order_count),
+      totalUnits: toInt(r.total_units),
+      totalRevenue: toNumber(r.total_revenue),
+    })),
+  };
+}
+
+export async function createOrder(
+  tx: SqlExecutor,
+  tenant: TenantContext,
+  input: {
+    customerId: string;
+    orderDate?: string;
+    status?: OrderStatus;
+    items: ReadonlyArray<{ productId: string; quantity: number }>;
+  },
+): Promise<OrderDetail> {
+  const customerRes = await tx.query<{ customer_id: string }>(
+    `SELECT customer_id FROM public.customers WHERE org_id = $1 AND customer_id = $2 LIMIT 1`,
+    [tenant.orgId, input.customerId],
+  );
+  if (!customerRes.rows[0]) {
+    throw new SalesQueryError(
+      "customer_not_found",
+      `Customer "${input.customerId}" was not found for your company.`,
+    );
+  }
+
+  const productIds = [...new Set(input.items.map((item) => item.productId))];
+  const productsRes = await tx.query<{
+    product_id: string;
+    current_unit_price: unknown;
+    is_active: boolean;
+  }>(
+    `SELECT product_id, current_unit_price, is_active
+     FROM public.products
+     WHERE org_id = $1 AND product_id = ANY($2::text[])`,
+    [tenant.orgId, productIds],
+  );
+
+  const productMap = new Map(
+    productsRes.rows.map((p) => [p.product_id, p]),
+  );
+
+  for (const item of input.items) {
+    const prod = productMap.get(item.productId);
+    if (!prod || !prod.is_active) {
+      throw new SalesQueryError(
+        "product_not_found",
+        `Active product "${item.productId}" was not found for your company.`,
+      );
+    }
+  }
+
+  const orderId = `ORD-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+  const orderDate = input.orderDate ?? new Date().toISOString().slice(0, 10);
+  const status: OrderStatus = input.status ?? "confirmed";
+
+  await tx.query(
+    `INSERT INTO public.orders (org_id, order_id, customer_id, order_date, status)
+     VALUES ($1, $2, $3, $4::date, $5)`,
+    [tenant.orgId, orderId, input.customerId, orderDate, status],
+  );
+
+  let lineNo = 1;
+  for (const item of input.items) {
+    const product = productMap.get(item.productId)!;
+    const unitPrice = toNumber(product.current_unit_price);
+    await tx.query(
+      `INSERT INTO public.order_items (org_id, order_id, line_no, product_id, quantity, unit_price)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [tenant.orgId, orderId, lineNo++, item.productId, item.quantity, unitPrice],
+    );
+  }
+
+  const created = await getOrderById(tx, tenant, orderId);
+  if (!created) {
+    throw new SalesQueryError("create_failed", `Failed to read back created order "${orderId}".`);
+  }
+  return created;
+}
+
+export async function getCompanySettingsFromDb(
+  tx: SqlExecutor,
+  tenant: TenantContext,
+): Promise<CompanySettings> {
+  const res = await tx.query<{
+    org_id: string;
+    currency: string;
+    timezone: string;
+    default_page_size: unknown;
+    low_stock_threshold: unknown;
+    updated_at: string;
+  }>(
+    `SELECT
+       org_id,
+       currency,
+       timezone,
+       default_page_size,
+       low_stock_threshold,
+       to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at
+     FROM public.company_settings
+     WHERE org_id = $1
+     LIMIT 1`,
+    [tenant.orgId],
+  );
+
+  const row = res.rows[0];
+  if (!row) {
+    // Return defaults deterministically without mutating inside a read operation.
+    return {
+      orgId: tenant.orgId,
+      currency: tenant.tier === "enterprise" ? "USD" : "PKR",
+      timezone: tenant.tier === "enterprise" ? "UTC" : "Asia/Karachi",
+      defaultPageSize: 10,
+      lowStockThreshold: 25,
+      updatedAt: new Date(0).toISOString(),
+    };
+  }
+
+  return {
+    orgId: row.org_id,
+    currency: row.currency,
+    timezone: row.timezone,
+    defaultPageSize: toInt(row.default_page_size),
+    lowStockThreshold: toInt(row.low_stock_threshold),
+    updatedAt: row.updated_at,
+  };
+}
+
+export async function upsertCompanySettingsInDb(
+  tx: SqlExecutor,
+  tenant: TenantContext,
+  patch: {
+    currency?: string;
+    timezone?: string;
+    defaultPageSize?: number;
+    lowStockThreshold?: number;
+  },
+): Promise<CompanySettings> {
+  const current = await getCompanySettingsFromDb(tx, tenant);
+  const currency = (patch.currency ?? current.currency).toUpperCase();
+  const timezone = patch.timezone ?? current.timezone;
+  const defaultPageSize = patch.defaultPageSize ?? current.defaultPageSize;
+  const lowStockThreshold = patch.lowStockThreshold ?? current.lowStockThreshold;
+
+  const res = await tx.query<{
+    org_id: string;
+    currency: string;
+    timezone: string;
+    default_page_size: unknown;
+    low_stock_threshold: unknown;
+    updated_at: string;
+  }>(
+    `INSERT INTO public.company_settings (org_id, currency, timezone, default_page_size, low_stock_threshold, updated_at)
+     VALUES ($1, $2, $3, $4, $5, now())
+     ON CONFLICT (org_id) DO UPDATE SET
+       currency = EXCLUDED.currency,
+       timezone = EXCLUDED.timezone,
+       default_page_size = EXCLUDED.default_page_size,
+       low_stock_threshold = EXCLUDED.low_stock_threshold,
+       updated_at = now()
+     RETURNING
+       org_id,
+       currency,
+       timezone,
+       default_page_size,
+       low_stock_threshold,
+       to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at`,
+    [tenant.orgId, currency, timezone, defaultPageSize, lowStockThreshold],
+  );
+
+  const row = res.rows[0]!;
+  return {
+    orgId: row.org_id,
+    currency: row.currency,
+    timezone: row.timezone,
+    defaultPageSize: toInt(row.default_page_size),
+    lowStockThreshold: toInt(row.low_stock_threshold),
+    updatedAt: row.updated_at,
+  };
+}
