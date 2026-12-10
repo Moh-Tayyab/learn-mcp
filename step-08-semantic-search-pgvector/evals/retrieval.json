@@ -1,0 +1,112 @@
+{
+  "description": "Step 08 retrieval evaluation suite: 12 policy questions (6 shared, 6 enterprise: 5 answered + 1 abstain each) plus 3 SKU/product-code checks comparing semantic vs hybrid.",
+  "policyQuestions": [
+    {
+      "id": "shared-q1-discount-new",
+      "orgId": "org-shared-bazaar",
+      "tier": "shared",
+      "query": "Can I offer a 15% discount to a brand new customer?",
+      "expected": { "documentId": "discount-policy.md", "line": 4 }
+    },
+    {
+      "id": "shared-q2-opening-cap",
+      "orgId": "org-shared-bazaar",
+      "tier": "shared",
+      "query": "What is the maximum standard rebate for an opening order?",
+      "expected": { "documentId": "discount-policy.md", "line": 2 }
+    },
+    {
+      "id": "shared-q3-opened-returns",
+      "orgId": "org-shared-bazaar",
+      "tier": "shared",
+      "query": "What is our returns rule for opened or unsealed items?",
+      "expected": { "documentId": "returns-policy.md", "line": 3 }
+    },
+    {
+      "id": "shared-q4-invoice-terms",
+      "orgId": "org-shared-bazaar",
+      "tier": "shared",
+      "query": "When must wholesale buyers settle invoices and what is the late fee?",
+      "expected": { "documentId": "credit-and-shipping.md", "line": 2 }
+    },
+    {
+      "id": "shared-q5-shipping-moq",
+      "orgId": "org-shared-bazaar",
+      "tier": "shared",
+      "query": "What is the dispatch cutoff time and minimum carton order?",
+      "expected": { "documentId": "credit-and-shipping.md", "line": 3 }
+    },
+    {
+      "id": "shared-q6-abstain-hr",
+      "orgId": "org-shared-bazaar",
+      "tier": "shared",
+      "query": "How many days of paid parental leave do staff receive?",
+      "expected": "abstain"
+    },
+    {
+      "id": "ent-q1-discount-cap",
+      "orgId": "org-ent-crescent",
+      "tier": "enterprise",
+      "query": "Can I offer a 15% introductory discount to a new enterprise buyer?",
+      "expected": { "documentId": "discount-policy.md", "line": 2 }
+    },
+    {
+      "id": "ent-q2-volume-approval",
+      "orgId": "org-ent-crescent",
+      "tier": "enterprise",
+      "query": "Who approves enterprise contract rebates above the 5% cap?",
+      "expected": { "documentId": "discount-policy.md", "line": 3 }
+    },
+    {
+      "id": "ent-q3-pallet-returns",
+      "orgId": "org-ent-crescent",
+      "tier": "enterprise",
+      "query": "Can a buyer send back unopened export pallets and is there a restocking fee?",
+      "expected": { "documentId": "returns-policy.md", "line": 2 }
+    },
+    {
+      "id": "ent-q4-net-terms",
+      "orgId": "org-ent-crescent",
+      "tier": "enterprise",
+      "query": "How many days do enterprise accounts have to pay invoices?",
+      "expected": { "documentId": "credit-and-shipping.md", "line": 2 }
+    },
+    {
+      "id": "ent-q5-cold-rush",
+      "orgId": "org-ent-crescent",
+      "tier": "enterprise",
+      "query": "How much notice is needed for rush cold-chain air dispatch?",
+      "expected": { "documentId": "credit-and-shipping.md", "line": 3 }
+    },
+    {
+      "id": "ent-q6-abstain-wifi",
+      "orgId": "org-ent-crescent",
+      "tier": "enterprise",
+      "query": "What is the office guest Wi-Fi password?",
+      "expected": "abstain"
+    }
+  ],
+  "productCodeQuestions": [
+    {
+      "id": "sku-q1-cold-box",
+      "orgId": "org-shared-bazaar",
+      "tier": "shared",
+      "query": "COLD-24L",
+      "expectedSku": "COLD-24L"
+    },
+    {
+      "id": "sku-q2-oil-5l",
+      "orgId": "org-shared-bazaar",
+      "tier": "shared",
+      "query": "OIL-5L",
+      "expectedSku": "OIL-5L"
+    },
+    {
+      "id": "sku-q3-ent-cooler",
+      "orgId": "org-ent-crescent",
+      "tier": "enterprise",
+      "query": "ENT-COOL-50L",
+      "expectedSku": "ENT-COOL-50L"
+    }
+  ]
+}

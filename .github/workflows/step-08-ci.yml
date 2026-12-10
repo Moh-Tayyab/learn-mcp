@@ -1,0 +1,43 @@
+name: Step 08 Retrieval & Tenancy CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08-ci.yml"
+  pull_request:
+    paths:
+      - "step-08-semantic-search-pgvector/**"
+      - ".github/workflows/step-08-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  verify-step-08:
+    name: Typecheck, Unit Tests & Retrieval Eval (Offline Test Embedder)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-08-semantic-search-pgvector
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: step-08-semantic-search-pgvector/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck Worker and tests
+        run: npm run typecheck
+
+      - name: Run Workers unit & tenant isolation suite
+        run: npm test
+
+      - name: Run retrieval eval (evals/retrieval.json) in offline mode
+        run: npm run eval:retrieval -- --mode=test --offline
