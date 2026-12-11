@@ -1,0 +1,49 @@
+name: Step 09 Generative UI & Tenancy CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "step-09-generative-ui-mcp-apps/**"
+      - ".github/workflows/step-09-ci.yml"
+  pull_request:
+    paths:
+      - "step-09-generative-ui-mcp-apps/**"
+      - ".github/workflows/step-09-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  verify-step-09:
+    name: Build Widgets, Typecheck, Tests, Eval & cf Dry-Run
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-09-generative-ui-mcp-apps
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: step-09-generative-ui-mcp-apps/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build single-file React widgets
+        run: npm run build:widgets
+
+      - name: Typecheck Worker, tests, and widgets
+        run: npm run typecheck
+
+      - name: Run Workers unit, widget, and tenant isolation suite
+        run: npm test
+
+      - name: Verify cf build and prebuilt deploy dry-run
+        run: npx cf build && npx cf deploy --prebuilt --dry-run
+
+      - name: Run retrieval eval (evals/retrieval.json) in offline mode
+        run: npm run eval:retrieval -- --mode=test --offline

@@ -1,0 +1,884 @@
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
+import type { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { type AppAuth, withOrgMemberSession } from "./auth.js";
+import type { TenantRunner } from "./db.js";
+import {
+  EmbeddingError,
+  embedSingle,
+  embedTexts,
+  getSimilarityThreshold,
+  splitDocumentIntoPassages,
+} from "./embeddings.js";
+import {
+  findProductsByMeaning,
+  getProductForEmbedding,
+  replacePolicyDocument,
+  searchSalesPolicy,
+  updateProductDescription,
+} from "./policy-queries.js";
+import { WIDGET_URIS } from "./resources.js";
+import { formatCatalogEmbeddingText } from "./seed-data.js";
+import {
+  type CompanySettings,
+  SalesQueryError,
+  createOrder,
+  getCompanySettingsFromDb,
+  getOrderById,
+  getOrderFormContext,
+  getSalesSummary,
+  getTenantCurrency,
+  listOrders,
+  upsertCompanySettingsInDb,
+} from "./sales-queries.js";
+import { type TenantContext, isAdminRole, tenantKey } from "./tenant.js";
+
+export interface ToolRuntimeDependencies {
+  readonly getTenant: () => TenantContext;
+  readonly getEnv: () => Env;
+  readonly getAuth: () => AppAuth;
+  readonly forTenant: TenantRunner;
+}
+
+function jsonToolResult(summary: string, structuredContent: Record<string, unknown>) {
+  return {
+    content: [{ type: "text" as const, text: summary }],
+    structuredContent,
+  };
+}
+
+function errorToolResult(message: string) {
+  return {
+    isError: true as const,
+    content: [{ type: "text" as const, text: message }],
+  };
+}
+
+const SETTINGS_CACHE_TTL_SECONDS = 60;
+
+export function registerSalesAndTenantTools(
+  server: McpServer,
+  deps: ToolRuntimeDependencies,
+): void {
+  const { getTenant, getEnv, getAuth, forTenant } = deps;
+
+  registerAppTool(
+    server,
+    "list_orders",
+    {
+      title: "List Sales Orders",
+      description:
+        "List sales orders for the active company newest first with status filter and cursor pagination, rendered in the interactive OrdersTable widget (supports sorting, filtering, pagination, and line-item inspection).",
+      inputSchema: z
+        .object({
+          status: z
+            .enum(["pending", "confirmed", "shipped", "delivered", "cancelled"])
+            .optional()
+            .describe("Optional order status filter."),
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(50)
+            .optional()
+            .describe("Maximum orders per page (1-50, default 10)."),
+          cursor: z
+            .string()
+            .min(1)
+            .max(256)
+            .optional()
+            .describe("Opaque nextCursor token from the previous list_orders response."),
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: {
+        ui: {
+          resourceUri: WIDGET_URIS.ordersTable,
+        },
+      },
+    },
+    async ({ status, limit, cursor }) => {
+      try {
+        const tenant = getTenant();
+        const result = await forTenant(tenant, async (tx) => {
+          const [page, currency] = await Promise.all([
+            listOrders(tx, tenant, { status, limit: limit ?? 10, cursor }),
+            getTenantCurrency(tx, tenant),
+          ]);
+          return {
+            ...page,
+            orgId: tenant.orgId,
+            tier: tenant.tier,
+            currency,
+          };
+        });
+        const summary =
+          result.orders.length === 0
+            ? `Returned 0 orders for company ${tenant.orgId}.`
+            : `Returned ${result.orders.length} order(s) for company ${tenant.orgId}: ${result.orders.map((o) => `${o.orderId} (${o.status}, ${o.orderDate}, ${o.customerName}, total ${o.orderTotal.toFixed(2)} ${result.currency})`).join("; ")}${result.hasMore ? " (more available via nextCursor)" : ""}.`;
+        return jsonToolResult(summary, result);
+      } catch (err) {
+        return errorToolResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_order",
+    {
+      title: "Get Sales Order",
+      description: "Fetch one sales order and all line items for the active company by order ID.",
+      inputSchema: z
+        .object({
+          id: z.string().trim().min(1).max(64).describe("Order ID such as ORD-1015."),
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ id }) => {
+      const tenant = getTenant();
+      const result = await forTenant(tenant, async (tx) => {
+        const [order, currency] = await Promise.all([
+          getOrderById(tx, tenant, id),
+          getTenantCurrency(tx, tenant),
+        ]);
+        return order ? { order, currency } : null;
+      });
+      if (!result) {
+        // Identical error wording whether the ID does not exist or belongs to another company.
+        return errorToolResult(`Order "${id}" was not found.`);
+      }
+      return jsonToolResult(
+        `Order ${result.order.orderId} (${result.order.status}) for ${result.order.customerName}: ${result.order.items.length} line(s), total ${result.order.orderTotal.toFixed(2)} ${result.currency}.`,
+        {
+          order: result.order,
+          orgId: tenant.orgId,
+          tier: tenant.tier,
+          currency: result.currency,
+        },
+      );
+    },
+  );
+
+  registerAppTool(
+    server,
+    "get_sales_summary",
+    {
+      title: "Get Sales Summary",
+      description:
+        "Summarize non-cancelled sales orders grouped by category, product, or month, rendered in the interactive SalesChart widget (supports switching groupings, toggling revenue/units, and filtering dates).",
+      inputSchema: z
+        .object({
+          groupBy: z
+            .enum(["category", "product", "month"])
+            .default("category")
+            .describe("Dimension to group revenue and unit totals by."),
+          fromDate: z
+            .string()
+            .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD date")
+            .optional()
+            .describe("Inclusive start date (YYYY-MM-DD)."),
+          toDate: z
+            .string()
+            .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD date")
+            .optional()
+            .describe("Inclusive end date (YYYY-MM-DD)."),
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: {
+        ui: {
+          resourceUri: WIDGET_URIS.salesChart,
+        },
+      },
+    },
+    async ({ groupBy, fromDate, toDate }) => {
+      const tenant = getTenant();
+      const summary = await forTenant(tenant, async (tx) => {
+        const [data, currency] = await Promise.all([
+          getSalesSummary(tx, tenant, { groupBy, fromDate, toDate }),
+          getTenantCurrency(tx, tenant),
+        ]);
+        return {
+          ...data,
+          orgId: tenant.orgId,
+          tier: tenant.tier,
+          currency,
+        };
+      });
+      return jsonToolResult(
+        `Sales summary by ${summary.groupBy}: ${summary.totals.orderCount} active order(s), ${summary.totals.totalUnits} unit(s), total revenue ${summary.totals.totalRevenue.toFixed(2)} ${summary.currency}.`,
+        summary,
+      );
+    },
+  );
+
+  registerAppTool(
+    server,
+    "open_order_form",
+    {
+      title: "Open Order Form",
+      description:
+        "Open the interactive OrderForm widget preloaded with the active company's customers and active catalog products. Prefer calling this first when the user wants an interactive form to create an order or has not specified exact customerId and product quantities.",
+      inputSchema: z
+        .object({
+          customerId: z
+            .string()
+            .trim()
+            .min(1)
+            .max(64)
+            .optional()
+            .describe("Optional customer ID to preselect in the form."),
+          productId: z
+            .string()
+            .trim()
+            .min(1)
+            .max(64)
+            .optional()
+            .describe("Optional product ID or SKU to preselect on line 1."),
+          quantity: z
+            .number()
+            .int()
+            .min(1)
+            .max(100000)
+            .optional()
+            .describe("Optional starting quantity for line 1."),
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: {
+        ui: {
+          resourceUri: WIDGET_URIS.orderForm,
+        },
+      },
+    },
+    async ({ customerId, productId, quantity }) => {
+      const tenant = getTenant();
+      const formCtx = await forTenant(tenant, (tx) => getOrderFormContext(tx, tenant));
+      return jsonToolResult(
+        `Opened interactive OrderForm for company ${tenant.orgId}: loaded ${formCtx.customers.length} customer(s) and ${formCtx.products.length} active product(s) (${formCtx.currency}). Complete the form widget to place an order, or provide customerId and line items directly for create_order.`,
+        {
+          mode: "create",
+          ...formCtx,
+          ...(customerId || productId || quantity
+            ? { prefill: { customerId, productId, quantity } }
+            : {}),
+        },
+      );
+    },
+  );
+
+  registerAppTool(
+    server,
+    "create_order",
+    {
+      title: "Create Sales Order",
+      description:
+        "Create a confirmed or pending sales order with one or more line items in a single transaction for the active company when exact customerId and product quantities are known (or submitted by OrderForm), rendered in the OrderForm confirmation view.",
+      inputSchema: z
+        .object({
+          customerId: z.string().trim().min(1).max(64).describe("Existing customer ID."),
+          orderDate: z
+            .string()
+            .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD date")
+            .optional()
+            .describe("Order date (YYYY-MM-DD). Defaults to today UTC."),
+          status: z
+            .enum(["pending", "confirmed", "shipped", "delivered"])
+            .optional()
+            .describe("Initial order status (default confirmed)."),
+          items: z
+            .array(
+              z
+                .object({
+                  productId: z.string().trim().min(1).max(64).describe("Product ID or SKU."),
+                  quantity: z.number().int().min(1).max(100000).describe("Positive integer units."),
+                })
+                .strict(),
+            )
+            .min(1)
+            .max(25)
+            .describe("Line items to include in the order."),
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      _meta: {
+        ui: {
+          resourceUri: WIDGET_URIS.orderForm,
+        },
+      },
+    },
+    async (args) => {
+      try {
+        const tenant = getTenant();
+        const result = await forTenant(tenant, async (tx) => {
+          const [order, currency] = await Promise.all([
+            createOrder(tx, tenant, args),
+            getTenantCurrency(tx, tenant),
+          ]);
+          return {
+            order,
+            orgId: tenant.orgId,
+            tier: tenant.tier,
+            currency,
+          };
+        });
+        return jsonToolResult(
+          `Created order ${result.order.orderId} for ${result.order.customerName}: total ${result.order.orderTotal.toFixed(2)} ${result.currency}.`,
+          result,
+        );
+      } catch (err) {
+        if (err instanceof SalesQueryError) {
+          return errorToolResult(err.message);
+        }
+        return errorToolResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_my_companies",
+    {
+      title: "List My Companies",
+      description:
+        "List every company the signed-in user belongs to, along with role, tier, and which company is active on this connection.",
+      inputSchema: z.object({}).strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async () => {
+      const tenant = getTenant();
+      const env = getEnv();
+      const rows = await env.AUTH_DB.prepare(
+        `SELECT o."id" AS orgId,
+                o."name" AS name,
+                o."slug" AS slug,
+                m."role" AS role,
+                COALESCE(t."tier", 'shared') AS tier
+         FROM "member" m
+         INNER JOIN "organization" o ON o."id" = m."organizationId"
+         LEFT JOIN "tenants" t ON t."org_id" = o."id"
+         WHERE m."userId" = ?1
+         ORDER BY m."createdAt" ASC`,
+      )
+        .bind(tenant.userId)
+        .all<{
+          orgId: string;
+          name: string;
+          slug: string;
+          role: string;
+          tier: string;
+        }>();
+
+      const companies = rows.results.map((r) => ({
+        ...r,
+        isCurrentConnection: r.orgId === tenant.orgId,
+      }));
+
+      const companyLines = companies
+        .map(
+          (c) =>
+            `${c.name} [${c.orgId}] role=${c.role}, tier=${c.tier}${c.isCurrentConnection ? " (ACTIVE CONNECTION)" : ""}`,
+        )
+        .join("; ");
+
+      return jsonToolResult(
+        `You belong to ${companies.length} company account(s). Active connection: ${tenant.orgId} (role=${tenant.role}, tier=${tenant.tier}). Companies: ${companyLines}. Mid-session company switching is disabled because org_id is cryptographically bound to the OAuth access token at login for tenant isolation; disconnect and reconnect in your MCP client to choose another company.`,
+        {
+          currentCompanyId: tenant.orgId,
+          currentRole: tenant.role,
+          currentTier: tenant.tier,
+          companies,
+          switchInstruction:
+            "Mid-session company switching is disabled because the company (org_id) is bound into the signed OAuth access token at login for strict tenant isolation. Disconnect and reconnect to pick another company during login.",
+        },
+      );
+    },
+  );
+
+  server.registerTool(
+    "get_company_settings",
+    {
+      title: "Get Company Settings",
+      description:
+        "Read currency, timezone, default page size, and low-stock threshold for the active company using tenant-scoped KV cache.",
+      inputSchema: z.object({}).strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async () => {
+      const tenant = getTenant();
+      const env = getEnv();
+      const cacheKey = tenantKey(tenant, "settings");
+      const cached = await env.TENANT_KV.get<CompanySettings>(cacheKey, "json");
+
+      if (cached && cached.orgId === tenant.orgId) {
+        return jsonToolResult(
+          `Loaded settings for ${tenant.orgId} from cache (cacheStatus=hit, key=${cacheKey}): currency=${cached.currency}, timezone=${cached.timezone}, defaultPageSize=${cached.defaultPageSize}, lowStockThreshold=${cached.lowStockThreshold}.`,
+          { settings: cached, cacheStatus: "hit", cacheKey },
+        );
+      }
+
+      const settings = await forTenant(tenant, (tx) => getCompanySettingsFromDb(tx, tenant));
+      await env.TENANT_KV.put(cacheKey, JSON.stringify(settings), {
+        expirationTtl: SETTINGS_CACHE_TTL_SECONDS,
+      });
+
+      return jsonToolResult(
+        `Loaded settings for ${tenant.orgId} from Postgres (cacheStatus=miss, key=${cacheKey}): currency=${settings.currency}, timezone=${settings.timezone}, defaultPageSize=${settings.defaultPageSize}, lowStockThreshold=${settings.lowStockThreshold}.`,
+        { settings, cacheStatus: "miss", cacheKey },
+      );
+    },
+  );
+
+  server.registerTool(
+    "update_company_settings",
+    {
+      title: "Update Company Settings",
+      description:
+        "Admin-only: update currency, timezone, default page size, or low-stock threshold for the active company and invalidate its KV cache.",
+      inputSchema: z
+        .object({
+          currency: z.string().trim().min(3).max(8).optional(),
+          timezone: z.string().trim().min(1).max(64).optional(),
+          defaultPageSize: z.number().int().min(1).max(50).optional(),
+          lowStockThreshold: z.number().int().min(0).max(100000).optional(),
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      const tenant = getTenant();
+      if (!isAdminRole(tenant.role)) {
+        return errorToolResult(
+          `Forbidden (403): Only company admins can update company settings (current role: "${tenant.role}").`,
+        );
+      }
+
+      const env = getEnv();
+      const cacheKey = tenantKey(tenant, "settings");
+      const settings = await forTenant(tenant, (tx) => upsertCompanySettingsInDb(tx, tenant, args));
+      await env.TENANT_KV.delete(cacheKey);
+
+      return jsonToolResult(
+        `Updated settings for ${tenant.orgId} (currency=${settings.currency}, timezone=${settings.timezone}, defaultPageSize=${settings.defaultPageSize}, lowStockThreshold=${settings.lowStockThreshold}) and invalidated KV key ${cacheKey}.`,
+        { settings, cacheInvalidated: true, cacheKey },
+      );
+    },
+  );
+
+  server.registerTool(
+    "invite_member",
+    {
+      title: "Invite Company Member",
+      description:
+        "Admin-only: invite a user by email into the active company via Better Auth's organization plugin.",
+      inputSchema: z
+        .object({
+          email: z.string().trim().email().max(254).describe("Email address to invite."),
+          role: z
+            .enum(["member", "admin"])
+            .default("member")
+            .describe("Role assigned when the invite is accepted."),
+          resend: z
+            .boolean()
+            .optional()
+            .describe("Set true to refresh an already-pending invitation."),
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ email, role, resend }) => {
+      const tenant = getTenant();
+      if (!isAdminRole(tenant.role)) {
+        return errorToolResult(
+          `Forbidden (403): Only company admins can invite members (current role: "${tenant.role}").`,
+        );
+      }
+
+      const env = getEnv();
+      const auth = getAuth();
+      try {
+        const invitation = await withOrgMemberSession(auth, env, tenant, (headers) =>
+          auth.api.createInvitation({
+            headers,
+            body: {
+              email,
+              role,
+              organizationId: tenant.orgId,
+              resend,
+            },
+          }),
+        );
+        return jsonToolResult(
+          `Invited ${invitation.email} to ${tenant.orgId} as ${invitation.role} (invitation ${invitation.id}).`,
+          { invitation },
+        );
+      } catch (err) {
+        return errorToolResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "remove_member",
+    {
+      title: "Remove Company Member",
+      description:
+        "Admin-only: remove a member by member ID or email from the active company via Better Auth. Their next MCP call will fail with 403.",
+      inputSchema: z
+        .object({
+          memberIdOrEmail: z
+            .string()
+            .trim()
+            .min(1)
+            .max(254)
+            .describe("Member record ID or email address within the active company."),
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ memberIdOrEmail }) => {
+      const tenant = getTenant();
+      if (!isAdminRole(tenant.role)) {
+        return errorToolResult(
+          `Forbidden (403): Only company admins can remove members (current role: "${tenant.role}").`,
+        );
+      }
+
+      const env = getEnv();
+      const auth = getAuth();
+      try {
+        const removed = await withOrgMemberSession(auth, env, tenant, (headers) =>
+          auth.api.removeMember({
+            headers,
+            body: {
+              memberIdOrEmail,
+              organizationId: tenant.orgId,
+            },
+          }),
+        );
+        const removedMember = removed?.member ?? removed;
+        return jsonToolResult(
+          `Removed member "${memberIdOrEmail}" from company ${tenant.orgId}. Subsequent requests from that user will be rejected with 403.`,
+          { removed: removedMember },
+        );
+      } catch (err) {
+        return errorToolResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "search_sales_policy",
+    {
+      title: "Search Sales Policy",
+      description:
+        "Search the active company's sales, discount, return, and credit policy documents by meaning. Always cite the returned documentId and line number for every claim; if abstained is true, tell the user the policies do not cover the question.",
+      inputSchema: z
+        .object({
+          query: z
+            .string()
+            .trim()
+            .min(2)
+            .max(500)
+            .describe("Policy question phrased in the caller's own words."),
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(3)
+            .default(3)
+            .describe("Maximum number of nearest passages to consider (1-3)."),
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ query, limit }) => {
+      try {
+        const tenant = getTenant();
+        const env = getEnv();
+        const threshold = getSimilarityThreshold(env);
+        const queryEmbedding = await embedSingle(env, query);
+        const result = await forTenant(tenant, (tx) =>
+          searchSalesPolicy(tx, tenant, { queryEmbedding, threshold, limit }),
+        );
+        return jsonToolResult(result.message, { ...result });
+      } catch (err) {
+        if (err instanceof EmbeddingError) {
+          return errorToolResult(err.message);
+        }
+        return errorToolResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "find_products",
+    {
+      title: "Find Products by Meaning",
+      description:
+        "Search the active company's catalog by product description meaning, use case (for example cold storage), or SKU/product code. Always cite returned SKU, price, and description.",
+      inputSchema: z
+        .object({
+          query: z
+            .string()
+            .trim()
+            .min(2)
+            .max(300)
+            .describe("Need, application, or exact SKU/product keyword."),
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(10)
+            .default(5)
+            .describe("Maximum catalog matches to return (1-10)."),
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ query, limit }) => {
+      try {
+        const tenant = getTenant();
+        const env = getEnv();
+        const threshold = getSimilarityThreshold(env);
+        const queryEmbedding = await embedSingle(env, query);
+        const result = await forTenant(tenant, (tx) =>
+          findProductsByMeaning(tx, tenant, {
+            queryText: query,
+            queryEmbedding,
+            threshold,
+            limit,
+            mode: "hybrid",
+          }),
+        );
+        return jsonToolResult(result.message, { ...result });
+      } catch (err) {
+        if (err instanceof EmbeddingError) {
+          return errorToolResult(err.message);
+        }
+        return errorToolResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "add_policy_document",
+    {
+      title: "Add or Update Policy Document",
+      description:
+        "Admin-only: split a policy document into one passage per rule line, embed with @cf/baai/bge-m3 via Workers AI, and replace that document for the active company in one transaction.",
+      inputSchema: z
+        .object({
+          documentId: z
+            .string()
+            .trim()
+            .regex(
+              /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/,
+              "Document ID must be 2-64 characters (letters, digits, dot, dash, underscore).",
+            )
+            .describe("Document filename or key, e.g. discount-policy.md"),
+          title: z.string().trim().min(2).max(120).describe("Human-readable policy title."),
+          content: z
+            .string()
+            .min(10)
+            .max(32000)
+            .describe("Document text with one rule per line (max 32 KB and 200 rule lines)."),
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ documentId, title, content }) => {
+      const tenant = getTenant();
+      if (!isAdminRole(tenant.role)) {
+        return errorToolResult(
+          `Forbidden (403): Only company admins can add or update policy documents (current role: "${tenant.role}").`,
+        );
+      }
+
+      if (new TextEncoder().encode(content).byteLength > 32768) {
+        return errorToolResult(
+          "Document exceeds the 32 KB (32,768 byte) per-document limit. Split it into smaller documents.",
+        );
+      }
+
+      const passages = splitDocumentIntoPassages(content);
+      if (passages.length === 0) {
+        return errorToolResult(
+          "Document contains no embeddable rule lines (blank lines and `#` headings are skipped).",
+        );
+      }
+      if (passages.length > 200) {
+        return errorToolResult(
+          `Document has ${passages.length} rule lines, exceeding the 200-passage per-document limit. Split it into smaller documents.`,
+        );
+      }
+
+      const env = getEnv();
+      try {
+        const vectors: number[][] = [];
+        for (let i = 0; i < passages.length; i += 64) {
+          const slice = passages.slice(i, i + 64);
+          const batch = await embedTexts(
+            env,
+            slice.map((p) => p.content),
+          );
+          vectors.push(...batch);
+        }
+
+        const embeddedPassages = passages.map((p, idx) => ({
+          line: p.line,
+          content: p.content,
+          embedding: vectors[idx]!,
+        }));
+
+        const saved = await forTenant(tenant, (tx) =>
+          replacePolicyDocument(tx, tenant, {
+            documentId,
+            title,
+            content,
+            passages: embeddedPassages,
+          }),
+        );
+
+        return jsonToolResult(
+          `Stored "${saved.documentId}" v${saved.version} for company ${tenant.orgId} (${saved.passageCount} embedded passage(s)).`,
+          { document: saved },
+        );
+      } catch (err) {
+        if (err instanceof EmbeddingError) {
+          return errorToolResult(err.message);
+        }
+        return errorToolResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+
+  server.registerTool(
+    "set_product_description",
+    {
+      title: "Update Product Description & Embedding",
+      description:
+        "Admin-only: set a catalog product's searchable description and re-embed it with @cf/baai/bge-m3 for semantic find_products search.",
+      inputSchema: z
+        .object({
+          productId: z.string().trim().min(1).max(64).describe("Product ID or SKU inside active company."),
+          description: z.string().trim().min(5).max(1000).describe("Clear product usage & storage description."),
+        })
+        .strict(),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ productId, description }) => {
+      const tenant = getTenant();
+      if (!isAdminRole(tenant.role)) {
+        return errorToolResult(
+          `Forbidden (403): Only company admins can update product descriptions (current role: "${tenant.role}").`,
+        );
+      }
+
+      const env = getEnv();
+      try {
+        // Resolve product first so missing IDs fail before Workers AI inference and we embed canonical SKU+Name.
+        const existing = await forTenant(tenant, (tx) =>
+          getProductForEmbedding(tx, tenant, productId),
+        );
+        if (!existing) {
+          return errorToolResult(`Product "${productId}" was not found for your company.`);
+        }
+
+        const embedding = await embedSingle(
+          env,
+          formatCatalogEmbeddingText({ sku: existing.sku, name: existing.name, description }),
+        );
+        const updated = await forTenant(tenant, (tx) =>
+          updateProductDescription(tx, tenant, {
+            productId: existing.productId,
+            description,
+            embedding,
+          }),
+        );
+        if (!updated) {
+          return errorToolResult(`Product "${productId}" was not found for your company.`);
+        }
+        return jsonToolResult(
+          `Updated and embedded description for ${updated.sku} (${updated.name}).`,
+          { product: updated },
+        );
+      } catch (err) {
+        if (err instanceof EmbeddingError) {
+          return errorToolResult(err.message);
+        }
+        return errorToolResult(err instanceof Error ? err.message : String(err));
+      }
+    },
+  );
+}

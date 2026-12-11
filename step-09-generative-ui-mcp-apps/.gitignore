@@ -1,0 +1,6 @@
+.cloudflare/
+node_modules/
+dist/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
