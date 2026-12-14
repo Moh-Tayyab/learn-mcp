@@ -53,13 +53,15 @@ https://learn-mcp-step-08.moh-tayyab.workers.dev/mcp
   - `npm test` (`workerd`, `EMBED_MODE=test`): **2 files, 6 / 6 tests passed** (`tests/tenancy/isolation.test.ts` + `tests/tenancy/pgvector.test.ts`, including full offline `evals/retrieval.json` execution via `search_sales_policy` & `find_products`, SKU updates, missing-product rejections, and `403` member checks).
   - `npm run eval:retrieval -- --mode=test --offline` & `npm run eval:retrieval -- --mode=test`: `10 / 10` top-3, `2 / 2` abstentions, `3 / 3` SKUs.
   - `npm run db:verify-tenancy`: `PASS` on both `neondb` and `stockroom_enterprise`.
-  - Client testing status: Enterprise tenant isolation (`org-ent-crescent`, `6 / 6` PASS: 5% cap, Finance Director approval, `ENT-COOL-50L`, no `COLD-24L` leakage, and Wi-Fi abstention) verified in ChatGPT ([chatgpt-2.png](chatgpt-2.png)); shared-tier cited-answer + abstention captures (`claude.png`, `chatgpt.png`) pending before tagging `step-08-done`.
+  - Client testing status:
+    - Shared tier (`demo-stockroom`) verified end-to-end in **Claude** ([claude.png](claude.png)) and **ChatGPT** ([chatgpt.png](chatgpt.png), [chatgpt-3.png](chatgpt-3.png)): `search_sales_policy` quoted lines 2 (`10%` opening limit) and 4 (manager approval for `>10%`) from `discount-policy.md`, `find_products` matched `COLD-24L` (`Insulated Cold-Chain Box 24L`, `18,500.00`), and paid parental leave abstained cleanly (`0.455` / `0.4547` below the `0.58` threshold).
+    - Enterprise tier (`org-ent-crescent`, `6 / 6` PASS: 5% cap, Finance Director approval, `ENT-COOL-50L`, no `COLD-24L` leakage, and Wi-Fi abstention) verified in **ChatGPT** ([chatgpt-2.png](chatgpt-2.png)).
 
 ---
 
 ## 4. Project Defence Video (Milestone 2)
 
-- **Video link:** *(Pending recording — 5-minute walkthrough covering live Worker citations/abstention, `search_sales_policy` end-to-end, pgvector Forced RLS isolation, and pre-AI SKU resolution / offline CI testing.)*
+- **Video link (<= 5 min):** https://drive.google.com/file/d/1jYUR4ielmUDSjw_-29LV_dnG5x60_AeF/view?usp=sharing
 
 ---
 
