@@ -1,0 +1,49 @@
+name: Step 14 Tasks & Tenancy CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "step-14-tasks/**"
+      - ".github/workflows/step-14-ci.yml"
+  pull_request:
+    paths:
+      - "step-14-tasks/**"
+      - ".github/workflows/step-14-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  verify-step-14:
+    name: Build Assets, Typecheck, Tasks & Tenancy Tests, Eval & cf Dry-Run
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-14-tasks
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: step-14-tasks/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build bundled skills and single-file React widgets
+        run: npm run build:skills && npm run build:widgets
+
+      - name: Typecheck Worker, Durable Objects, Queues, Workflows, Tasks, tests, and widgets
+        run: npm run typecheck
+
+      - name: Run Workers unit, widget, skills, Durable Objects, Queues, Workflows, Tasks, and tenant isolation suite
+        run: npm test
+
+      - name: Verify cf build and prebuilt deploy dry-run
+        run: npx cf build && npx cf deploy --prebuilt --dry-run
+
+      - name: Run retrieval eval (evals/retrieval.json) in offline mode
+        run: npm run eval:retrieval -- --mode=test --offline
