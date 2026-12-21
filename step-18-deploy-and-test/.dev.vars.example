@@ -1,0 +1,25 @@
+# Copy to .dev.vars (development), .dev.vars.staging (staging), or .dev.vars.production (never commit real secrets!)
+BETTER_AUTH_SECRET=replace-with-32-byte-random-secret
+REQUEST_STATE_HMAC_SECRET=replace-with-separate-32-byte-hmac-secret
+# Development: http://localhost:8787 | Staging: https://learn-mcp-step-18-staging.tayyab110603.workers.dev | Production: https://learn-mcp-step-18.tayyab110603.workers.dev
+BETTER_AUTH_URL=http://localhost:8787
+MCP_RESOURCE=http://localhost:8787/mcp
+# Set "test" for offline deterministic embeddings in CI/tests, or "real" for Workers AI @cf/baai/bge-m3
+EMBED_MODE=test
+SIMILARITY_THRESHOLD=0.58
+# Optional for CLI real embedding runs and CI deploys
+CLOUDFLARE_ACCOUNT_ID=
+CLOUDFLARE_API_TOKEN=
+# Optional for automated Claude API MCP Connector evals (`npm run evals -- --live`)
+ANTHROPIC_API_KEY=
+EVAL_SERVER_URL=https://learn-mcp-step-18-staging.tayyab110603.workers.dev/mcp
+EVAL_MODEL=claude-sonnet-4-20250514
+# Owner connection strings on the environment's Neon branch (step-18-staging for staging/dev, step-18 for production)
+DATABASE_URL=postgresql://neondb_owner:PASSWORD@STEP18_BRANCH_HOST/neondb?sslmode=require
+ENTERPRISE_DATABASE_URL=postgresql://neondb_owner:PASSWORD@STEP18_BRANCH_HOST/stockroom_enterprise?sslmode=require
+# Least-privilege connector role (`stockroom_app`, rolbypassrls = false)
+APP_DATABASE_URL=postgresql://stockroom_app:PASSWORD@STEP18_BRANCH_HOST/neondb?sslmode=require
+ENTERPRISE_APP_DATABASE_URL=postgresql://stockroom_app:PASSWORD@STEP18_BRANCH_HOST/stockroom_enterprise?sslmode=require
+# Used by cf dev / local Hyperdrive bindings (credentials stay out of cloudflare.config.ts)
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://stockroom_app:PASSWORD@STEP18_BRANCH_HOST/neondb?sslmode=require
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgresql://stockroom_app:PASSWORD@STEP18_BRANCH_HOST/stockroom_enterprise?sslmode=require

@@ -1,0 +1,185 @@
+name: Step 18 Staging, Evals Gate & Production CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "step-18-deploy-and-test/**"
+      - ".github/workflows/step-18-ci.yml"
+  pull_request:
+    paths:
+      - "step-18-deploy-and-test/**"
+      - ".github/workflows/step-18-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: Architecture, Typecheck, Tests, Evals & Staging/Prod Dry-Runs
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Enforce architecture boundaries
+        run: npm run check:architecture
+
+      - name: Build bundled skills and single-file React widgets
+        run: npm run build:skills && npm run build:widgets
+
+      - name: Typecheck Worker, modes, DOs, Queues, Workflows, tests, and widgets
+        run: npm run typecheck
+
+      - name: Run full Workers runtime unit, integration, security, and tenancy suite
+        run: npm test
+
+      - name: Verify 30-prompt eval catalog parity (evals/prompts.json) offline
+        run: npm run evals -- --offline
+
+      - name: Run retrieval eval (evals/retrieval.json) offline
+        run: npm run eval:retrieval -- --mode=test --offline
+
+      - name: Verify Staging build and deploy dry-run (--mode staging)
+        run: npm run build:staging && npx cf deploy --mode staging --prebuilt --dry-run
+
+      - name: Verify Production build and deploy dry-run (--mode production)
+        run: npm run build:production && npx cf deploy --mode production --prebuilt --dry-run
+
+  deploy-staging:
+    name: Deploy Staging, Verify Tenancy & Gate on Claude API Evals (>= 90%)
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CLOUDFLARE_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://learn-mcp-step-18-staging.tayyab110603.workers.dev/health
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify staging Neon Forced RLS (step-18-staging) before deploy
+        if: ${{ secrets.STAGING_APP_DATABASE_URL != '' && secrets.STAGING_ENTERPRISE_APP_DATABASE_URL != '' }}
+        env:
+          APP_DATABASE_URL: ${{ secrets.STAGING_APP_DATABASE_URL }}
+          ENTERPRISE_APP_DATABASE_URL: ${{ secrets.STAGING_ENTERPRISE_APP_DATABASE_URL }}
+        run: node scripts/verify-tenancy.mjs
+
+      - name: Build and deploy Staging Worker (learn-mcp-step-18-staging)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          STAGING_BETTER_AUTH_SECRET: ${{ secrets.STAGING_BETTER_AUTH_SECRET }}
+          STAGING_REQUEST_STATE_HMAC_SECRET: ${{ secrets.STAGING_REQUEST_STATE_HMAC_SECRET }}
+        run: |
+          npm run build:staging
+          node -e '
+            const fs = require("node:fs");
+            fs.writeFileSync(".secrets.staging.json", JSON.stringify({
+              BETTER_AUTH_SECRET: process.env.STAGING_BETTER_AUTH_SECRET,
+              REQUEST_STATE_HMAC_SECRET: process.env.STAGING_REQUEST_STATE_HMAC_SECRET,
+            }), { mode: 0o600 });
+          '
+          trap 'rm -f .secrets.staging.json' EXIT
+          npx cf deploy --mode staging --prebuilt --secrets-file .secrets.staging.json --tag "${GITHUB_SHA::7}-staging"
+
+      - name: Smoke check Staging /health and /mcp 401 challenge
+        run: |
+          curl -sf https://learn-mcp-step-18-staging.tayyab110603.workers.dev/health | grep -q '"environment":"staging"'
+          code=$(curl -s -o /dev/null -w "%{http_code}" https://learn-mcp-step-18-staging.tayyab110603.workers.dev/mcp)
+          test "$code" = "401"
+
+      - name: Run Step 17 live Claude API MCP Connector Evals against Staging (block release if < 90%)
+        if: ${{ secrets.ANTHROPIC_API_KEY != '' && secrets.EVAL_STAGING_BEARER_TOKEN != '' }}
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVAL_BEARER_TOKEN: ${{ secrets.EVAL_STAGING_BEARER_TOKEN }}
+        run: npm run evals -- --env=staging --live --min-pass-rate=0.90
+
+      - name: Upload Staging eval report
+        if: always() && secrets.ANTHROPIC_API_KEY != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: step-18-staging-eval-results
+          path: step-18-deploy-and-test/evals/results.json
+          if-no-files-found: ignore
+
+  deploy-production:
+    name: Deploy Production (Manual Approval Required)
+    needs: deploy-staging
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CLOUDFLARE_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://learn-mcp-step-18.tayyab110603.workers.dev/health
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify production Neon Forced RLS (step-18) before rollout
+        if: ${{ secrets.PROD_APP_DATABASE_URL != '' && secrets.PROD_ENTERPRISE_APP_DATABASE_URL != '' }}
+        env:
+          APP_DATABASE_URL: ${{ secrets.PROD_APP_DATABASE_URL }}
+          ENTERPRISE_APP_DATABASE_URL: ${{ secrets.PROD_ENTERPRISE_APP_DATABASE_URL }}
+        run: node scripts/verify-tenancy.mjs
+
+      - name: Build and deploy Production Worker (learn-mcp-step-18)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROD_BETTER_AUTH_SECRET: ${{ secrets.PROD_BETTER_AUTH_SECRET }}
+          PROD_REQUEST_STATE_HMAC_SECRET: ${{ secrets.PROD_REQUEST_STATE_HMAC_SECRET }}
+        run: |
+          npm run build:production
+          node -e '
+            const fs = require("node:fs");
+            fs.writeFileSync(".secrets.prod.json", JSON.stringify({
+              BETTER_AUTH_SECRET: process.env.PROD_BETTER_AUTH_SECRET,
+              REQUEST_STATE_HMAC_SECRET: process.env.PROD_REQUEST_STATE_HMAC_SECRET,
+            }), { mode: 0o600 });
+          '
+          trap 'rm -f .secrets.prod.json' EXIT
+          npx cf deploy --mode production --prebuilt --secrets-file .secrets.prod.json --tag "${GITHUB_SHA::7}-prod"
+
+      - name: Smoke check Production /health and /mcp 401 challenge
+        run: |
+          curl -sf https://learn-mcp-step-18.tayyab110603.workers.dev/health | grep -q '"environment":"production"'
+          code=$(curl -s -o /dev/null -w "%{http_code}" https://learn-mcp-step-18.tayyab110603.workers.dev/mcp)
+          test "$code" = "401"
