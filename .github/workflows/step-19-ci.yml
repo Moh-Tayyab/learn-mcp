@@ -1,0 +1,55 @@
+name: Step 19 Generative UI Dashboard CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "step-19-generative-ui-dashboard/**"
+      - ".github/workflows/step-19-ci.yml"
+  pull_request:
+    paths:
+      - "step-19-generative-ui-dashboard/**"
+      - ".github/workflows/step-19-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  verify-step-19:
+    name: Architecture, Typecheck, Tests, 20+30 Eval Parity & cf Dry-Run
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-19-generative-ui-dashboard
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: step-19-generative-ui-dashboard/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Enforce architecture boundaries
+        run: npm run check:architecture
+
+      - name: Build bundled skills and 5 single-file React widgets
+        run: npm run build:skills && npm run build:widgets
+
+      - name: Typecheck Worker, Generative UI widgets, tests, and bindings
+        run: npm run typecheck
+
+      - name: Run full Workers unit, Generative UI, security, and tenancy suite
+        run: npm test
+
+      - name: Verify 30-prompt core eval catalog & 20-prompt dashboard eval catalog offline
+        run: npm run evals -- --offline && npm run eval:dashboard -- --offline
+
+      - name: Run retrieval eval (evals/retrieval.json) offline
+        run: npm run eval:retrieval -- --mode=test --offline
+
+      - name: Verify cf build and deploy dry-run
+        run: npm run build && npx cf deploy --prebuilt --dry-run
