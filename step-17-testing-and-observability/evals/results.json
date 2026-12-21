@@ -1,0 +1,391 @@
+{
+  "mode": "live",
+  "provider": "gemini",
+  "executionMode": "tool-selection-only (local tools/list snapshot)",
+  "serverUrl": "snapshot:evals/tools-snapshot.json",
+  "model": "gemini-2.5-flash-lite",
+  "ranAt": "2026-12-20T06:54:45.812Z",
+  "total": 30,
+  "passed": 25,
+  "failed": 5,
+  "results": [
+    {
+      "id": "eval-01",
+      "persona": "manager",
+      "expectedTool": "list_my_companies",
+      "expectedWidget": null,
+      "calledTools": [
+        "list_my_companies"
+      ],
+      "passed": true,
+      "durationMs": 2999,
+      "inputTokens": 4394,
+      "outputTokens": 12
+    },
+    {
+      "id": "eval-02",
+      "persona": "manager",
+      "expectedTool": "list_orders",
+      "expectedWidget": "ui://stockroom/orders-table.html",
+      "calledTools": [
+        "list_orders"
+      ],
+      "passed": true,
+      "durationMs": 2876,
+      "inputTokens": 4393,
+      "outputTokens": 21
+    },
+    {
+      "id": "eval-03",
+      "persona": "manager",
+      "expectedTool": "get_sales_summary",
+      "expectedWidget": "ui://stockroom/sales-chart.html",
+      "calledTools": [
+        "get_sales_summary"
+      ],
+      "passed": true,
+      "durationMs": 2751,
+      "inputTokens": 4398,
+      "outputTokens": 46
+    },
+    {
+      "id": "eval-04",
+      "persona": "manager",
+      "expectedTool": "get_company_settings",
+      "expectedWidget": null,
+      "calledTools": [
+        "get_company_settings"
+      ],
+      "passed": true,
+      "durationMs": 2372,
+      "inputTokens": 4399,
+      "outputTokens": 12
+    },
+    {
+      "id": "eval-05",
+      "persona": "manager",
+      "expectedTool": "update_company_settings",
+      "expectedWidget": null,
+      "calledTools": [
+        "update_company_settings"
+      ],
+      "passed": true,
+      "durationMs": 3247,
+      "inputTokens": 4407,
+      "outputTokens": 32
+    },
+    {
+      "id": "eval-06",
+      "persona": "manager",
+      "expectedTool": "invite_member",
+      "expectedWidget": null,
+      "calledTools": [
+        "invite_member"
+      ],
+      "passed": true,
+      "durationMs": 2742,
+      "inputTokens": 4402,
+      "outputTokens": 28
+    },
+    {
+      "id": "eval-07",
+      "persona": "manager",
+      "expectedTool": "remove_member",
+      "expectedWidget": null,
+      "calledTools": [
+        "remove_member"
+      ],
+      "passed": true,
+      "durationMs": 2356,
+      "inputTokens": 4403,
+      "outputTokens": 39
+    },
+    {
+      "id": "eval-08",
+      "persona": "manager",
+      "expectedTool": "add_policy_document",
+      "expectedWidget": null,
+      "calledTools": [
+        "add_policy_document"
+      ],
+      "passed": true,
+      "durationMs": 2447,
+      "inputTokens": 4405,
+      "outputTokens": 43
+    },
+    {
+      "id": "eval-09",
+      "persona": "manager",
+      "expectedTool": "set_product_description",
+      "expectedWidget": null,
+      "calledTools": [
+        "set_product_description"
+      ],
+      "passed": true,
+      "durationMs": 2118,
+      "inputTokens": 4407,
+      "outputTokens": 31
+    },
+    {
+      "id": "eval-10",
+      "persona": "manager",
+      "expectedTool": "update_company_playbook",
+      "expectedWidget": null,
+      "calledTools": [
+        "update_company_playbook"
+      ],
+      "passed": true,
+      "durationMs": 2573,
+      "inputTokens": 4403,
+      "outputTokens": 32
+    },
+    {
+      "id": "eval-11",
+      "persona": "manager",
+      "expectedTool": "bulk_import_orders",
+      "expectedWidget": null,
+      "calledTools": [
+        "bulk_import_orders"
+      ],
+      "passed": true,
+      "durationMs": 2876,
+      "inputTokens": 4440,
+      "outputTokens": 57
+    },
+    {
+      "id": "eval-12",
+      "persona": "manager",
+      "expectedTool": "generate_sales_report",
+      "expectedWidget": "ui://stockroom/task-status.html",
+      "calledTools": [
+        "start_sales_report"
+      ],
+      "passed": true,
+      "durationMs": 2760,
+      "inputTokens": 4403,
+      "outputTokens": 42
+    },
+    {
+      "id": "eval-13",
+      "persona": "manager",
+      "expectedTool": "approve_report",
+      "expectedWidget": null,
+      "calledTools": [
+        "approve_report"
+      ],
+      "passed": true,
+      "durationMs": 2826,
+      "inputTokens": 4398,
+      "outputTokens": 34
+    },
+    {
+      "id": "eval-14",
+      "persona": "manager",
+      "expectedTool": "list_recent_events",
+      "expectedWidget": null,
+      "calledTools": [
+        "list_recent_events",
+        "list_recent_events"
+      ],
+      "passed": true,
+      "durationMs": 3358,
+      "inputTokens": 4399,
+      "outputTokens": 40
+    },
+    {
+      "id": "eval-15",
+      "persona": "manager",
+      "expectedTool": "list_audit_logs",
+      "expectedWidget": null,
+      "calledTools": [
+        "list_audit_logs",
+        "list_audit_logs",
+        "list_audit_logs"
+      ],
+      "passed": true,
+      "durationMs": 3084,
+      "inputTokens": 4405,
+      "outputTokens": 72
+    },
+    {
+      "id": "eval-16",
+      "persona": "staff",
+      "expectedTool": "get_order",
+      "expectedWidget": null,
+      "calledTools": [
+        "get_order"
+      ],
+      "passed": true,
+      "durationMs": 3606,
+      "inputTokens": 4401,
+      "outputTokens": 20
+    },
+    {
+      "id": "eval-17",
+      "persona": "staff",
+      "expectedTool": "open_order_form",
+      "expectedWidget": "ui://stockroom/order-form.html",
+      "calledTools": [
+        "open_order_form"
+      ],
+      "passed": true,
+      "durationMs": 3021,
+      "inputTokens": 4406,
+      "outputTokens": 22
+    },
+    {
+      "id": "eval-18",
+      "persona": "staff",
+      "expectedTool": "create_order",
+      "expectedWidget": "ui://stockroom/order-form.html",
+      "calledTools": [
+        "create_order"
+      ],
+      "passed": true,
+      "durationMs": 2865,
+      "inputTokens": 4406,
+      "outputTokens": 38
+    },
+    {
+      "id": "eval-19",
+      "persona": "staff",
+      "expectedTool": "cancel_order",
+      "expectedWidget": null,
+      "calledTools": [
+        "cancel_order"
+      ],
+      "passed": true,
+      "durationMs": 53175,
+      "inputTokens": 4400,
+      "outputTokens": 21
+    },
+    {
+      "id": "eval-20",
+      "persona": "staff",
+      "expectedTool": "search_sales_policy",
+      "expectedWidget": null,
+      "calledTools": [
+        "search_sales_policy"
+      ],
+      "passed": true,
+      "durationMs": 20740,
+      "inputTokens": 4402,
+      "outputTokens": 23
+    },
+    {
+      "id": "eval-21",
+      "persona": "staff",
+      "expectedTool": "search_sales_policy",
+      "expectedWidget": null,
+      "calledTools": [
+        "search_sales_policy"
+      ],
+      "passed": true,
+      "durationMs": 20256,
+      "inputTokens": 4396,
+      "outputTokens": 22
+    },
+    {
+      "id": "eval-22",
+      "persona": "staff",
+      "expectedTool": "find_products",
+      "expectedWidget": null,
+      "calledTools": [
+        "find_products"
+      ],
+      "passed": true,
+      "durationMs": 19753,
+      "inputTokens": 4404,
+      "outputTokens": 27
+    },
+    {
+      "id": "eval-23",
+      "persona": "staff",
+      "expectedTool": "search_sales_policy",
+      "expectedWidget": null,
+      "calledTools": [
+        "search_sales_policy"
+      ],
+      "passed": true,
+      "durationMs": 2909,
+      "inputTokens": 4400,
+      "outputTokens": 21
+    },
+    {
+      "id": "eval-24",
+      "persona": "staff",
+      "expectedTool": "add_to_draft",
+      "expectedWidget": null,
+      "calledTools": [
+        "add_to_draft"
+      ],
+      "passed": true,
+      "durationMs": 19871,
+      "inputTokens": 4407,
+      "outputTokens": 37
+    },
+    {
+      "id": "eval-25",
+      "persona": "staff",
+      "expectedTool": "view_draft",
+      "expectedWidget": null,
+      "calledTools": [],
+      "passed": false,
+      "durationMs": 10538,
+      "error": "fetch failed"
+    },
+    {
+      "id": "eval-26",
+      "persona": "staff",
+      "expectedTool": "clear_draft",
+      "expectedWidget": null,
+      "calledTools": [],
+      "passed": false,
+      "durationMs": 92082,
+      "error": "fetch failed"
+    },
+    {
+      "id": "eval-27",
+      "persona": "staff",
+      "expectedTool": "submit_draft",
+      "expectedWidget": "ui://stockroom/order-form.html",
+      "calledTools": [],
+      "passed": false,
+      "durationMs": 10554,
+      "error": "fetch failed"
+    },
+    {
+      "id": "eval-28",
+      "persona": "staff",
+      "expectedTool": "get_import_status",
+      "expectedWidget": null,
+      "calledTools": [],
+      "passed": false,
+      "durationMs": 10575,
+      "error": "fetch failed"
+    },
+    {
+      "id": "eval-29",
+      "persona": "staff",
+      "expectedTool": "get_report_status",
+      "expectedWidget": "ui://stockroom/task-status.html",
+      "calledTools": [],
+      "passed": false,
+      "durationMs": 10541,
+      "error": "fetch failed"
+    },
+    {
+      "id": "eval-30",
+      "persona": "staff",
+      "expectedTool": "cancel_report",
+      "expectedWidget": null,
+      "calledTools": [
+        "cancel_report"
+      ],
+      "passed": true,
+      "durationMs": 55326,
+      "inputTokens": 4406,
+      "outputTokens": 36
+    }
+  ]
+}

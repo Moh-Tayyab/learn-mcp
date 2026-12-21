@@ -1,0 +1,55 @@
+name: Step 17 Testing, Evals & Observability CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "step-17-testing-and-observability/**"
+      - ".github/workflows/step-17-ci.yml"
+  pull_request:
+    paths:
+      - "step-17-testing-and-observability/**"
+      - ".github/workflows/step-17-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  verify-step-17:
+    name: Architecture Check, Assets, Typecheck, Tests, Evals & cf Dry-Run
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-17-testing-and-observability
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Enforce architecture boundaries
+        run: npm run check:architecture
+
+      - name: Build bundled skills and single-file React widgets
+        run: npm run build:skills && npm run build:widgets
+
+      - name: Typecheck Worker, Observability, Security, DOs, Queues, Workflows, tests, and widgets
+        run: npm run typecheck
+
+      - name: Run Workers unit, integration, observability, security, and tenant isolation suite
+        run: npm test
+
+      - name: Verify 30-prompt eval catalog parity (evals/prompts.json) in offline mode
+        run: npm run evals -- --offline
+
+      - name: Run retrieval eval (evals/retrieval.json) in offline mode
+        run: npm run eval:retrieval -- --mode=test --offline
+
+      - name: Verify cf build and prebuilt deploy dry-run
+        run: npx cf build && npx cf deploy --prebuilt --dry-run

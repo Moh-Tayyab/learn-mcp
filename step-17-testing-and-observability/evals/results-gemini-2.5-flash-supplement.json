@@ -1,0 +1,79 @@
+{
+  "mode": "live",
+  "provider": "gemini",
+  "executionMode": "tool-selection-only (local tools/list snapshot)",
+  "serverUrl": "snapshot:evals/tools-snapshot.json",
+  "model": "gemini-2.5-flash",
+  "note": "Supplemental run covering the 5 prompts (eval-25..29) that hit gemini-2.5-flash-lite free-tier daily quota",
+  "ranAt": "2026-12-20T07:28:24.644Z",
+  "total": 5,
+  "passed": 5,
+  "failed": 0,
+  "results": [
+    {
+      "id": "eval-25",
+      "persona": "staff",
+      "expectedTool": "view_draft",
+      "expectedWidget": null,
+      "calledTools": [
+        "view_draft"
+      ],
+      "passed": true,
+      "durationMs": 5259,
+      "inputTokens": 5498,
+      "outputTokens": 10
+    },
+    {
+      "id": "eval-26",
+      "persona": "staff",
+      "expectedTool": "clear_draft",
+      "expectedWidget": null,
+      "calledTools": [
+        "clear_draft"
+      ],
+      "passed": true,
+      "durationMs": 4380,
+      "inputTokens": 5499,
+      "outputTokens": 10
+    },
+    {
+      "id": "eval-27",
+      "persona": "staff",
+      "expectedTool": "submit_draft",
+      "expectedWidget": "ui://stockroom/order-form.html",
+      "calledTools": [
+        "submit_draft"
+      ],
+      "passed": true,
+      "durationMs": 3796,
+      "inputTokens": 5499,
+      "outputTokens": 10
+    },
+    {
+      "id": "eval-28",
+      "persona": "staff",
+      "expectedTool": "get_import_status",
+      "expectedWidget": null,
+      "calledTools": [
+        "get_import_status"
+      ],
+      "passed": true,
+      "durationMs": 6401,
+      "inputTokens": 5505,
+      "outputTokens": 25
+    },
+    {
+      "id": "eval-29",
+      "persona": "staff",
+      "expectedTool": "get_report_status",
+      "expectedWidget": "ui://stockroom/task-status.html",
+      "calledTools": [
+        "get_report_status"
+      ],
+      "passed": true,
+      "durationMs": 5187,
+      "inputTokens": 5505,
+      "outputTokens": 26
+    }
+  ]
+}

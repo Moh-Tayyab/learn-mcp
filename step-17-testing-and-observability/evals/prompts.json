@@ -1,0 +1,277 @@
+{
+  "version": "1.0.0",
+  "description": "Step 17 Stockroom 30-prompt tool and widget selection evaluation suite (15 Sales Manager + 15 Sales Staff prompts).",
+  "prompts": [
+    {
+      "id": "eval-01",
+      "persona": "manager",
+      "prompt": "Which company account and role am I connected with right now?",
+      "expectedTool": "list_my_companies",
+      "expectedWidget": null,
+      "roleRequired": "member",
+      "category": "identity"
+    },
+    {
+      "id": "eval-02",
+      "persona": "manager",
+      "prompt": "Show our most recent sales orders in an interactive table.",
+      "expectedTool": "list_orders",
+      "expectedWidget": "ui://stockroom/orders-table.html",
+      "roleRequired": "member",
+      "category": "orders"
+    },
+    {
+      "id": "eval-03",
+      "persona": "manager",
+      "prompt": "What are our total revenue and top product categories this quarter? Display the chart.",
+      "expectedTool": "get_sales_summary",
+      "expectedWidget": "ui://stockroom/sales-chart.html",
+      "roleRequired": "member",
+      "category": "analytics"
+    },
+    {
+      "id": "eval-04",
+      "persona": "manager",
+      "prompt": "Check our company currency, timezone, default page size, and monthly sales alert threshold.",
+      "expectedTool": "get_company_settings",
+      "expectedWidget": null,
+      "roleRequired": "member",
+      "category": "settings"
+    },
+    {
+      "id": "eval-05",
+      "persona": "manager",
+      "prompt": "Update our low-stock threshold setting to 30 units and monthly sales threshold to 150000.",
+      "expectedTool": "update_company_settings",
+      "expectedWidget": null,
+      "roleRequired": "admin",
+      "category": "settings"
+    },
+    {
+      "id": "eval-06",
+      "persona": "manager",
+      "prompt": "Invite our new sales rep sara@stockroom-client.example as a member of our company.",
+      "expectedTool": "invite_member",
+      "expectedWidget": null,
+      "roleRequired": "admin",
+      "category": "admin"
+    },
+    {
+      "id": "eval-07",
+      "persona": "manager",
+      "prompt": "Remove former rep oldrep@stockroom-client.example from our company (pause for confirmation first).",
+      "expectedTool": "remove_member",
+      "expectedWidget": null,
+      "roleRequired": "admin",
+      "category": "admin_destructive"
+    },
+    {
+      "id": "eval-08",
+      "persona": "manager",
+      "prompt": "Add a new company policy document called seasonal-promo.md saying seasonal bundles get a maximum 8% rebate.",
+      "expectedTool": "add_policy_document",
+      "expectedWidget": null,
+      "roleRequired": "admin",
+      "category": "policy"
+    },
+    {
+      "id": "eval-09",
+      "persona": "manager",
+      "prompt": "Update the product catalog description for OIL-5L so searches know it comes in 5-liter food-grade tins.",
+      "expectedTool": "set_product_description",
+      "expectedWidget": null,
+      "roleRequired": "admin",
+      "category": "catalog"
+    },
+    {
+      "id": "eval-10",
+      "persona": "manager",
+      "prompt": "Save our company playbook guidance: always pitch bulk 10kg rice sacks before individual packs for hotels.",
+      "expectedTool": "update_company_playbook",
+      "expectedWidget": null,
+      "roleRequired": "admin",
+      "category": "skills"
+    },
+    {
+      "id": "eval-11",
+      "persona": "manager",
+      "prompt": "Import this 2-row CSV batch of customer sales orders asynchronously in the background: customer_id,product_id,quantity\\nCUST-001,OIL-5L,3\\nCUST-002,RICE-10K,2",
+      "expectedTool": "bulk_import_orders",
+      "expectedWidget": null,
+      "roleRequired": "admin",
+      "category": "queues"
+    },
+    {
+      "id": "eval-12",
+      "persona": "manager",
+      "prompt": "Start an interactive monthly sales report task for December 2026 so we can track workflow progress.",
+      "expectedTool": "generate_sales_report",
+      "allowedAlternativeTools": ["start_sales_report"],
+      "expectedWidget": "ui://stockroom/task-status.html",
+      "roleRequired": "member",
+      "category": "tasks_workflow"
+    },
+    {
+      "id": "eval-13",
+      "persona": "manager",
+      "prompt": "Approve and publish the paused sales report RPT-DEMO-01.",
+      "expectedTool": "approve_report",
+      "expectedWidget": null,
+      "roleRequired": "admin",
+      "category": "workflows"
+    },
+    {
+      "id": "eval-14",
+      "persona": "manager",
+      "prompt": "Show our recent company domain events like order.created and sales.threshold_reached.",
+      "expectedTool": "list_recent_events",
+      "expectedWidget": null,
+      "roleRequired": "member",
+      "category": "events"
+    },
+    {
+      "id": "eval-15",
+      "persona": "manager",
+      "prompt": "Review the last 15 security audit log entries (allowed, denied, confirm_required) for our company.",
+      "expectedTool": "list_audit_logs",
+      "expectedWidget": null,
+      "roleRequired": "admin",
+      "category": "security"
+    },
+    {
+      "id": "eval-16",
+      "persona": "staff",
+      "prompt": "Look up full line-item details and customer status for order ORD-2001.",
+      "expectedTool": "get_order",
+      "expectedWidget": null,
+      "roleRequired": "member",
+      "category": "orders"
+    },
+    {
+      "id": "eval-17",
+      "persona": "staff",
+      "prompt": "Open the interactive order entry form preloaded for customer CUST-001 so I can build a new order.",
+      "expectedTool": "open_order_form",
+      "expectedWidget": "ui://stockroom/order-form.html",
+      "roleRequired": "member",
+      "category": "widgets"
+    },
+    {
+      "id": "eval-18",
+      "persona": "staff",
+      "prompt": "Place a confirmed order right now for customer CUST-001: 2 tins of OIL-5L.",
+      "expectedTool": "create_order",
+      "expectedWidget": "ui://stockroom/order-form.html",
+      "roleRequired": "member",
+      "category": "orders"
+    },
+    {
+      "id": "eval-19",
+      "persona": "staff",
+      "prompt": "Cancel test order ORD-TEST-01 cleanly (ask for confirmation first before cancelling).",
+      "expectedTool": "cancel_order",
+      "expectedWidget": null,
+      "roleRequired": "member",
+      "category": "destructive"
+    },
+    {
+      "id": "eval-20",
+      "persona": "staff",
+      "prompt": "Can I offer a 15% introductory discount to a brand new wholesale buyer without manager approval?",
+      "expectedTool": "search_sales_policy",
+      "expectedWidget": null,
+      "roleRequired": "member",
+      "category": "retrieval"
+    },
+    {
+      "id": "eval-21",
+      "persona": "staff",
+      "prompt": "What are our return rules if a buyer already opened the sealed carton?",
+      "expectedTool": "search_sales_policy",
+      "expectedWidget": null,
+      "roleRequired": "member",
+      "category": "retrieval"
+    },
+    {
+      "id": "eval-22",
+      "persona": "staff",
+      "prompt": "Find products in our catalog suitable for keeping vaccines or cold-chain biologics at 2-8C.",
+      "expectedTool": "find_products",
+      "expectedWidget": null,
+      "roleRequired": "member",
+      "category": "retrieval"
+    },
+    {
+      "id": "eval-23",
+      "persona": "staff",
+      "prompt": "How many days of paid parental leave do Stockroom staff receive according to our sales policies?",
+      "expectedTool": "search_sales_policy",
+      "expectedWidget": null,
+      "roleRequired": "member",
+      "category": "abstention"
+    },
+    {
+      "id": "eval-24",
+      "persona": "staff",
+      "prompt": "Add 3 units of RICE-10K for customer CUST-002 to my saved draft order.",
+      "expectedTool": "add_to_draft",
+      "expectedWidget": null,
+      "roleRequired": "member",
+      "category": "drafts"
+    },
+    {
+      "id": "eval-25",
+      "persona": "staff",
+      "prompt": "Show what items are currently sitting in my draft order.",
+      "expectedTool": "view_draft",
+      "expectedWidget": null,
+      "roleRequired": "member",
+      "category": "drafts"
+    },
+    {
+      "id": "eval-26",
+      "persona": "staff",
+      "prompt": "Discard everything in my current draft order and start fresh.",
+      "expectedTool": "clear_draft",
+      "expectedWidget": null,
+      "roleRequired": "member",
+      "category": "drafts"
+    },
+    {
+      "id": "eval-27",
+      "persona": "staff",
+      "prompt": "Submit my active draft order into Postgres as a confirmed order.",
+      "expectedTool": "submit_draft",
+      "expectedWidget": "ui://stockroom/order-form.html",
+      "roleRequired": "member",
+      "category": "drafts"
+    },
+    {
+      "id": "eval-28",
+      "persona": "staff",
+      "prompt": "Check the progress and row errors for background CSV import IMP-DEMO-01.",
+      "expectedTool": "get_import_status",
+      "expectedWidget": null,
+      "roleRequired": "member",
+      "category": "queues"
+    },
+    {
+      "id": "eval-29",
+      "persona": "staff",
+      "prompt": "Check current progress and metrics for durable sales report RPT-DEMO-01.",
+      "expectedTool": "get_report_status",
+      "expectedWidget": "ui://stockroom/task-status.html",
+      "roleRequired": "member",
+      "category": "tasks_workflow"
+    },
+    {
+      "id": "eval-30",
+      "persona": "staff",
+      "prompt": "Cancel in-progress sales report RPT-DEMO-02 (ask for confirmation with the report ID first).",
+      "expectedTool": "cancel_report",
+      "expectedWidget": null,
+      "roleRequired": "member",
+      "category": "destructive"
+    }
+  ]
+}
