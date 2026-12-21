@@ -1,0 +1,38 @@
+name: Step 20 Billing & Distribution CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "step-20-billing-and-distribution/**"
+      - ".github/workflows/step-20-ci.yml"
+  pull_request:
+    paths:
+      - "step-20-billing-and-distribution/**"
+      - ".github/workflows/step-20-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-step-20:
+    name: Architecture, Typecheck, Billing & Tenancy Tests, Offline Evals & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-20-billing-and-distribution
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: step-20-billing-and-distribution/package-lock.json
+      - run: npm ci
+      - run: npm run check:architecture
+      - run: npm run typecheck
+      - run: npm run evals -- --offline
+      - run: npm run eval:dashboard -- --offline
+      - run: npm test
+      - run: npm run eval:retrieval -- --mode=test --offline
+      - run: npm run build

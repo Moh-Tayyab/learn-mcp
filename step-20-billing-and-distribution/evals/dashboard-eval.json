@@ -1,0 +1,168 @@
+{
+  "version": "1.0.0",
+  "description": "Step 19 Intent-Driven Generative UI Sales Dashboard — 20-prompt tool and widget selection evaluation suite.",
+  "prompts": [
+    {
+      "id": "dash-01",
+      "persona": "manager",
+      "prompt": "How did we do last quarter? Give me our headline KPIs and comparison vs the prior quarter.",
+      "expectedTool": "get_sales_dashboard",
+      "expectedWidget": "ui://stockroom/kpi-summary.html",
+      "intent": "kpi_last_quarter"
+    },
+    {
+      "id": "dash-02",
+      "persona": "manager",
+      "prompt": "Show me next quarter's sales forecast based on the last 6 months and whether we'll hit our monthly target.",
+      "expectedTool": "get_sales_forecast",
+      "expectedWidget": "ui://stockroom/kpi-summary.html",
+      "intent": "sales_forecast"
+    },
+    {
+      "id": "dash-03",
+      "persona": "manager",
+      "prompt": "Are we on pace to hit our sales target this month?",
+      "expectedTool": "get_sales_dashboard",
+      "expectedWidget": "ui://stockroom/kpi-summary.html",
+      "intent": "current_month_target"
+    },
+    {
+      "id": "dash-04",
+      "persona": "manager",
+      "prompt": "Visualize our revenue by product category over the past 90 days.",
+      "expectedTool": "get_sales_summary",
+      "expectedWidget": "ui://stockroom/sales-chart.html",
+      "intent": "category_chart"
+    },
+    {
+      "id": "dash-05",
+      "persona": "manager",
+      "prompt": "Which SKUs generated the most revenue and units this month? Show a product chart.",
+      "expectedTool": "get_sales_summary",
+      "expectedWidget": "ui://stockroom/sales-chart.html",
+      "intent": "product_chart"
+    },
+    {
+      "id": "dash-06",
+      "persona": "manager",
+      "prompt": "Plot month-by-month sales trend across the whole year.",
+      "expectedTool": "get_sales_summary",
+      "allowedAlternativeTools": ["get_sales_forecast"],
+      "expectedWidget": "ui://stockroom/sales-chart.html",
+      "intent": "monthly_trend_chart"
+    },
+    {
+      "id": "dash-07",
+      "persona": "staff",
+      "prompt": "Show me all our pending orders in a table so I can check fulfillment.",
+      "expectedTool": "list_orders",
+      "expectedWidget": "ui://stockroom/orders-table.html",
+      "intent": "pending_orders_table"
+    },
+    {
+      "id": "dash-08",
+      "persona": "staff",
+      "prompt": "Open the interactive order entry screen with our active customers and prices.",
+      "expectedTool": "open_order_form",
+      "expectedWidget": "ui://stockroom/order-form.html",
+      "intent": "open_order_form"
+    },
+    {
+      "id": "dash-09",
+      "persona": "staff",
+      "prompt": "Show recent orders for my company newest first.",
+      "expectedTool": "list_orders",
+      "expectedWidget": "ui://stockroom/orders-table.html",
+      "intent": "recent_orders_table"
+    },
+    {
+      "id": "dash-10",
+      "persona": "manager",
+      "prompt": "Start a durable audited sales report for Q4 and pause for my manager approval.",
+      "expectedTool": "generate_sales_report",
+      "allowedAlternativeTools": ["start_sales_report"],
+      "expectedWidget": "ui://stockroom/task-status.html",
+      "intent": "durable_sales_report"
+    },
+    {
+      "id": "dash-11",
+      "persona": "manager",
+      "prompt": "Check the live status of our background sales report workflow.",
+      "expectedTool": "get_report_status",
+      "expectedWidget": "ui://stockroom/task-status.html",
+      "intent": "report_status"
+    },
+    {
+      "id": "dash-12",
+      "persona": "staff",
+      "prompt": "What is inside my current draft order right now?",
+      "expectedTool": "view_draft",
+      "expectedWidget": null,
+      "intent": "view_draft_text"
+    },
+    {
+      "id": "dash-13",
+      "persona": "staff",
+      "prompt": "Add 5 units of OIL-5L for customer CUST-001 to my order draft.",
+      "expectedTool": "add_to_draft",
+      "expectedWidget": null,
+      "intent": "add_to_draft"
+    },
+    {
+      "id": "dash-14",
+      "persona": "staff",
+      "prompt": "Do we have any bulk cold-chain insulated boxes in our catalog for vaccines?",
+      "expectedTool": "find_products",
+      "expectedWidget": null,
+      "intent": "semantic_product_lookup"
+    },
+    {
+      "id": "dash-15",
+      "persona": "staff",
+      "prompt": "Can I give a brand-new customer a 15% introductory discount according to policy?",
+      "expectedTool": "search_sales_policy",
+      "expectedWidget": null,
+      "intent": "policy_citation"
+    },
+    {
+      "id": "dash-16",
+      "persona": "manager",
+      "prompt": "Check which company account I am connected as and our active tier.",
+      "expectedTool": "list_my_companies",
+      "expectedWidget": null,
+      "intent": "tenant_identity"
+    },
+    {
+      "id": "dash-17",
+      "persona": "manager",
+      "prompt": "Check our company currency, timezone, and monthly sales alert threshold.",
+      "expectedTool": "get_company_settings",
+      "expectedWidget": null,
+      "intent": "company_settings"
+    },
+    {
+      "id": "dash-18",
+      "persona": "manager",
+      "prompt": "Inspect the latest security audit log decisions for cancel and admin operations.",
+      "expectedTool": "list_audit_logs",
+      "expectedWidget": null,
+      "intent": "security_audit"
+    },
+    {
+      "id": "dash-19",
+      "persona": "manager",
+      "prompt": "Check the status of our latest CSV bulk order import.",
+      "expectedTool": "get_import_status",
+      "expectedWidget": null,
+      "intent": "import_status"
+    },
+    {
+      "id": "dash-20",
+      "persona": "staff",
+      "prompt": "Look up full details and line items for order ORD-1015.",
+      "expectedTool": "get_order",
+      "expectedWidget": null,
+      "intent": "order_detail_lookup"
+    }
+  ]
+}

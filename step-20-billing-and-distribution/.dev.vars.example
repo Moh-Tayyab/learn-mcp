@@ -1,0 +1,29 @@
+BETTER_AUTH_SECRET=REPLACE_WITH_32_BYTE_RANDOM_HEX
+REQUEST_STATE_HMAC_SECRET=REPLACE_WITH_32_BYTE_RANDOM_HEX
+BETTER_AUTH_URL=http://localhost:8787
+MCP_RESOURCE=http://localhost:8787/mcp
+EMBED_MODE=real
+SIMILARITY_THRESHOLD=0.58
+
+# Optional: set to run live Claude API MCP connector evals (npm run evals -- --live)
+ANTHROPIC_API_KEY=
+EVAL_BEARER_TOKEN=
+EVAL_MODEL=claude-sonnet-4-20250514
+
+# Stripe test mode only (never use sk_live_ keys or commit real values)
+STRIPE_SECRET_KEY=sk_test_REPLACE_WITH_TEST_KEY
+STRIPE_WEBHOOK_SECRET=whsec_REPLACE_WITH_WEBHOOK_SECRET
+STRIPE_PRICE_PRO=price_REPLACE_WITH_PRO_PRICE_ID
+STRIPE_PRICE_TEAM=price_REPLACE_WITH_TEAM_PRICE_ID
+
+# Owner connection strings on your step-20 Neon branch (never commit real hosts or passwords)
+DATABASE_URL=postgresql://neondb_owner:PASSWORD@STEP20_NEON_HOST/neondb?sslmode=require
+ENTERPRISE_DATABASE_URL=postgresql://neondb_owner:PASSWORD@STEP20_NEON_HOST/stockroom_enterprise?sslmode=require
+
+# Least-privilege connector role (`stockroom_app`, rolbypassrls = false)
+APP_DATABASE_URL=postgresql://stockroom_app:PASSWORD@STEP20_NEON_HOST/neondb?sslmode=require
+ENTERPRISE_APP_DATABASE_URL=postgresql://stockroom_app:PASSWORD@STEP20_NEON_HOST/stockroom_enterprise?sslmode=require
+
+# Used by cf dev / local Hyperdrive bindings (credentials stay out of cloudflare.config.ts)
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://stockroom_app:PASSWORD@STEP20_NEON_HOST/neondb?sslmode=require
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgresql://stockroom_app:PASSWORD@STEP20_NEON_HOST/stockroom_enterprise?sslmode=require
