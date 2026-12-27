@@ -24,7 +24,7 @@ async function callMcp(
     headers["Mcp-Name"] = params.name;
   }
 
-  const response = await exports.default.fetch("http://localhost/mcp", {
+  const response = await exports.default!.fetch("http://localhost/mcp", {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -54,7 +54,7 @@ async function callMcp(
 
 describe("learn-mcp-step-01 remote MCP server", () => {
   it("responds on GET / health route and returns 404 on unknown paths", async () => {
-    const health = await exports.default.fetch("http://localhost/");
+    const health = await exports.default!.fetch("http://localhost/");
     expect(health.status).toBe(200);
     expect(await health.json()).toEqual({
       name: "learn-mcp-step-01",
@@ -62,7 +62,7 @@ describe("learn-mcp-step-01 remote MCP server", () => {
       mcpEndpoint: "/mcp",
     });
 
-    const missing = await exports.default.fetch("http://localhost/unknown");
+    const missing = await exports.default!.fetch("http://localhost/unknown");
     expect(missing.status).toBe(404);
   });
 
